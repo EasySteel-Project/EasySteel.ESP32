@@ -1,0 +1,23 @@
+# Start RangeControl before running this script. It produces one test result.
+await connected
+wait 500
+start
+await running
+wait 250
+hit 1
+wait 250
+hit 2
+wait 250
+hit 3
+wait 250
+hit 4
+wait 250
+hit 0
+await finished
+wait 500
+status
+confirm
+await drained
+wait 500
+status
+quit

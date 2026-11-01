@@ -22,3 +22,8 @@ compile_commands.json
 # Python helper caches
 __pycache__/
 *.pyc
+
+# Simulator runtime data
+*.outbox
+*.outbox.lock
+*.outbox.tmp

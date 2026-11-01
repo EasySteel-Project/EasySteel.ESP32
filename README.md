@@ -13,6 +13,7 @@ The ESP32 is the authoritative system for round state, timing, hits, penalties, 
 - Wi-Fi provisioning, offline operation, WPS, and authenticated OTA updates
 - Non-blocking TCP delivery with a bounded static live-event queue and retained final-result outbox
 - Native PlatformIO tests for timing drivers, storage, result handling, buffering, and protocol serialization
+- [Firmware-backed Windows simulator](simulator/README.md) for RangeControl development without an ESP32
 
 ## Repository layout
 

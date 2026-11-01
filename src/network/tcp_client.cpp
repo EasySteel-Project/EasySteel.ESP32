@@ -8,6 +8,9 @@
 #include "round_controller.h"
 #include <WiFi.h>
 #include <esp_system.h>
+#ifdef EASYSTEEL_SIMULATOR
+#include "host_socket.h"
+#else
 #include <lwip/sockets.h>
 #include <cerrno>
 #include <fcntl.h>
@@ -53,6 +56,7 @@ struct ConnectSocket
 
   static void close(int fd) { lwip_close(fd); }
 };
+#endif
 
 static TcpConnectAttempt<ConnectSocket> connectAttempt;
 
