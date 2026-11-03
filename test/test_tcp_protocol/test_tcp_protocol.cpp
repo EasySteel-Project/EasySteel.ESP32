@@ -379,9 +379,39 @@ void test_match_info_ignores_deferred_v2_display_fields(void)
     TEST_ASSERT_EQUAL_STRING("Roundabout", message.stage);
 }
 
+void test_context_request_id_is_validated_and_preserved(void)
+{
+    TcpServerMessage message = {};
+    const char *valid = "{\"protocolVersion\":1,\"event\":\"match_info\",\"contextId\":\"alice\",\"stage\":\"Roundabout\",\"requestId\":\"request-1\"}";
+    TEST_ASSERT_TRUE(tcpProtocolParseServerMessage(valid, strlen(valid), message));
+    TEST_ASSERT_EQUAL_STRING("request-1", message.requestId);
+    const char *invalid = "{\"protocolVersion\":1,\"event\":\"match_info\",\"contextId\":\"alice\",\"stage\":\"Roundabout\",\"requestId\":null}";
+    TEST_ASSERT_FALSE(tcpProtocolParseServerMessage(invalid, strlen(invalid), message));
+}
+
+void test_status_snapshot_serializes_readiness_and_confirmed_context(void)
+{
+    char buffer[TCP_EVENT_MAX_BYTES] = {};
+    TEST_ASSERT_GREATER_THAN(0, tcpProtocolSerializeEvent(buffer, sizeof(buffer),
+        "ESP32_A1B2C3", "Target_1", "device_status", -1, 0, 5,
+        nullptr, 0, 0, 0, "alice", 0, nullptr, 0, "standby", "Roundabout", "request-1"));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "\"state\":\"standby\""));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "\"contextId\":\"alice\""));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "\"stage\":\"Roundabout\""));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "\"requestId\":\"request-1\""));
+    TEST_ASSERT_GREATER_THAN(0, tcpProtocolSerializeEvent(buffer, sizeof(buffer),
+        "ESP32_A1B2C3", "Target_1", "device_status", -1, 0, 5,
+        nullptr, 0, 0, 0, "", 0, nullptr, 0, "busy", ""));
+    TEST_ASSERT_EQUAL(0, tcpProtocolSerializeEvent(buffer, sizeof(buffer),
+        "ESP32_A1B2C3", "Target_1", "device_status", -1, 0, 5,
+        nullptr, 0, 0, 0, "alice", 0, nullptr, 0, "invalid", "Roundabout"));
+}
+
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_context_request_id_is_validated_and_preserved);
+    RUN_TEST(test_status_snapshot_serializes_readiness_and_confirmed_context);
     RUN_TEST(test_device_serialization_vectors);
     RUN_TEST(test_server_parsing_vectors);
     RUN_TEST(test_tcp_serialization_rejects_invalid_result);

@@ -65,8 +65,36 @@ Every ESP32 event additionally contains:
 | `reset` | None | `0` | Live, best effort |
 | `settings_changed` | None | `0` | Live, best effort |
 | `pong` | `sequence` | `0` | Control response to a server `ping` |
+| `device_status` | `state`, `contextId`, `stage`, `requestId` | `0` | Live snapshot, repeated at least every second when queue capacity permits |
 
 For `hit`, `target` is required and must be in the range `0 <= target < targetCount`. Target `0` is the Stop plate.
+
+### Live readiness and context confirmation
+
+`device_status` reports `state` as `standby` (the controller accepts context changes)
+or `busy` (all other states, including an unconfirmed result). Required `contextId`
+and `stage` fields contain the device's current context, with the same limits and
+paired-empty clearing rule as `match_info`. Required `requestId` echoes the most
+recently accepted context request, or is empty if the context had no request ID.
+A snapshot is scheduled after capability
+negotiation, acceptance of `match_info`, readiness changes, and every second.
+Snapshots are best effort, never persisted or replayed from the result outbox.
+
+RangeControl may queue the next selection locally while busy or disconnected. It
+sends `match_info` only after a live `standby` snapshot and retries on subsequent
+standby snapshots until the reported context, stage, and request ID match the queued
+selection. Each new selection has a new ID; retries retain it, so delayed snapshots
+cannot confirm a superseded request even when selecting the same shooter again.
+Only that matching device snapshot confirms the active shooter; writing a command
+to TCP is not acceptance. A Start racing with transmission can cause rejection;
+the pending selection then waits until the device returns to Standby. No network
+message confirms, discards, resets, or starts a round. Old `end` outbox replays and
+`reset` events must not be used as current readiness evidence.
+
+Older v1 receivers may ignore this new event. The automatic training workflow
+requires updated firmware/simulator and RangeControl together; older firmware
+cannot confirm a selection, so it remains pending. Competitor names are still
+resolved locally in RangeControl and are not added to the OLED protocol.
 
 ### Confirmed result event
 
@@ -175,6 +203,7 @@ Rules:
 - `contextId` is an opaque identifier of 1–47 identifier bytes.
 - `stage` is printable ASCII display text of 1–31 bytes without control characters.
 - The ESP32 accepts `match_info` only while the round controller is in Standby.
+- Optional `requestId` is a nonempty 1–32 byte identifier echoed in `device_status` only after acceptance. RangeControl uses a fresh 32-character GUID for each selection. A legacy request without it clears the echoed request ID. It never replaces a result `runId` or changes durable result ACKs.
 - Context is locked throughout `DELAY`, `RUNNING`, and `FINISHED`.
 - The accepted `contextId` is echoed unchanged in the confirmed `end` result.
 - Context never changes timing, scoring, hits, penalties, or round state.

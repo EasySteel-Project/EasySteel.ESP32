@@ -73,6 +73,10 @@ static unsigned long connectedAtMs = 0;
 static unsigned long lastServerPingMs = 0;
 static uint32_t lastServerPingSequence = 0;
 static TcpLineFramer incomingFramer;
+static bool statusDirty = true;
+static bool lastStatusIdle = false;
+static unsigned long lastStatusMs = 0;
+static char acceptedContextRequestId[TCP_RUN_ID_BYTES] = {};
 
 static void createRunId(char *runId, size_t capacity)
 {
@@ -104,13 +108,16 @@ static bool enqueueEvent(
   const char *contextId = nullptr,
   uint32_t sequence = 0,
   const ResultHit *hits = nullptr,
-  int hitCount = 0)
+  int hitCount = 0,
+  const char *state = nullptr,
+  const char *stage = nullptr,
+  const char *requestId = nullptr)
 {
   char payload[TCP_EVENT_MAX_BYTES] = {};
   const size_t length = tcpProtocolSerializeEvent(
     payload, sizeof(payload), chipId, deviceName, event, target, timeMs,
     targetCount, runId, rawTimeMs, missCount, penaltyCount,
-    contextId, sequence, hits, hitCount);
+    contextId, sequence, hits, hitCount, state, stage, requestId);
   if (length == 0)
   {
     Serial.println("[TCP] Event exceeds the fixed protocol buffer");
@@ -139,6 +146,7 @@ static void handleServerMessage(
         currentMillis - connectedAtMs < CAPABILITY_NEGOTIATION_MS)
     {
       protocolSessionState = ProtocolSessionState::Ready;
+      statusDirty = true;
       Serial.println("[TCP] Protocol v1 capability negotiation completed");
       return;
     }
@@ -169,6 +177,8 @@ static void handleServerMessage(
       roundControllerIsIdle())
   {
     roundControllerSetMatchInfo(message.contextId, message.stage);
+    snprintf(acceptedContextRequestId, sizeof(acceptedContextRequestId), "%s", message.requestId);
+    statusDirty = true;
   }
 
   if (message.type == TcpServerMessageType::Ping)
@@ -460,6 +470,22 @@ void tcpClientTick(
   }
 
   queueOldestResult(chipId, deviceName);
+
+  // Repeat snapshots so queue saturation or late device approval cannot hide readiness.
+  const bool idle = roundControllerIsIdle();
+  if (protocolSessionState == ProtocolSessionState::Ready &&
+      (statusDirty || idle != lastStatusIdle || currentMillis - lastStatusMs >= 1000))
+  {
+    if (enqueueEvent(chipId, deviceName, "device_status", -1, 0,
+          roundControllerGetTargetCount(), TcpMessageKind::Live,
+          nullptr, 0, 0, 0, roundControllerGetContextId(), 0, nullptr, 0,
+          idle ? "standby" : "busy", roundControllerGetStageName(), acceptedContextRequestId))
+    {
+      statusDirty = false;
+      lastStatusIdle = idle;
+      lastStatusMs = currentMillis;
+    }
+  }
 
   flushOneNonBlockingWrite(currentMillis);
 }

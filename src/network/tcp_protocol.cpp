@@ -143,7 +143,8 @@ static bool isKnownDeviceEvent(const char *event)
     strcmp(event, "end") == 0 ||
     strcmp(event, "reset") == 0 ||
     strcmp(event, "settings_changed") == 0 ||
-    strcmp(event, "pong") == 0;
+    strcmp(event, "pong") == 0 ||
+    strcmp(event, "device_status") == 0;
 }
 
 static bool hasValidUniqueTopLevelProperties(const char *json, size_t length)
@@ -281,7 +282,10 @@ size_t tcpProtocolSerializeEvent(
   const char *contextId,
   uint32_t sequence,
   const ResultHit *hits,
-  int hitCount)
+  int hitCount,
+  const char *state,
+  const char *stage,
+  const char *requestId)
 {
   if (!buffer || capacity < 2 || !event ||
       !isIdentifier(chipId.c_str(), 32, false) ||
@@ -297,6 +301,7 @@ size_t tcpProtocolSerializeEvent(
   const bool isEndEvent = strcmp(event, "end") == 0;
   const bool isHitEvent = strcmp(event, "hit") == 0;
   const bool isPongEvent = strcmp(event, "pong") == 0;
+  const bool isStatusEvent = strcmp(event, "device_status") == 0;
   if ((isHitEvent && (target < 0 || target >= targetCount)) ||
       (!isHitEvent && target >= 0) ||
       (!isHitEvent && !isEndEvent && timeMs != 0) ||
@@ -356,7 +361,7 @@ size_t tcpProtocolSerializeEvent(
   }
   else if ((runId && runId[0] != '\0') || rawTimeMs != 0 ||
            missCount != 0 || penaltyCount != 0 ||
-           (contextId && contextId[0] != '\0'))
+           (!isStatusEvent && contextId && contextId[0] != '\0'))
   {
     return 0;
   }
@@ -364,6 +369,22 @@ size_t tcpProtocolSerializeEvent(
   if (isPongEvent)
   {
     doc["sequence"] = sequence;
+  }
+
+  if (isStatusEvent)
+  {
+    if (!state || (strcmp(state, "standby") != 0 && strcmp(state, "busy") != 0) ||
+        !isIdentifier(contextId, TCP_CONTEXT_ID_BYTES, true) ||
+        !isPrintableAscii(stage, TCP_STAGE_NAME_BYTES, true) ||
+        ((contextId[0] == '\0') != (stage[0] == '\0')) ||
+        (requestId && !isIdentifier(requestId, TCP_RUN_ID_BYTES, true)))
+    {
+      return 0;
+    }
+    doc["state"] = state;
+    doc["contextId"] = contextId;
+    doc["stage"] = stage;
+    doc["requestId"] = requestId ? requestId : "";
   }
 
   if (doc.overflowed())
@@ -463,6 +484,15 @@ bool tcpProtocolParseServerMessage(
     }
     snprintf(message.contextId, sizeof(message.contextId), "%s", contextId);
     snprintf(message.stage, sizeof(message.stage), "%s", stage);
+    if (!doc["requestId"].isUnbound())
+    {
+      if (!doc["requestId"].is<const char *>() ||
+          !isIdentifier(doc["requestId"].as<const char *>(), sizeof(message.requestId), false))
+      {
+        return false;
+      }
+      snprintf(message.requestId, sizeof(message.requestId), "%s", doc["requestId"].as<const char *>());
+    }
     message.type = TcpServerMessageType::MatchInfo;
     return true;
   }

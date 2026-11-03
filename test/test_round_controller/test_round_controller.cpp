@@ -212,9 +212,33 @@ void test_standby_reset_reports_idle_without_changing_context_or_submitting()
   TEST_ASSERT_EQUAL(0, testCommitCount);
 }
 
+void test_context_changes_only_in_standby_and_preserves_pending_result()
+{
+  roundControllerSetMatchInfo("alice", "Roundabout");
+  click(startButton);
+  roundControllerSetMatchInfo("bob", "Pendulum");
+  TEST_ASSERT_EQUAL_STRING("alice", roundControllerGetContextId());
+  tick(g_mockMillis + 5000);
+  roundControllerSetMatchInfo("bob", "Pendulum");
+  TEST_ASSERT_EQUAL_STRING("alice", roundControllerGetContextId());
+  const unsigned long began = g_mockMillis;
+  hit(0, began + 1000); tick(began + 1000);
+  roundControllerSetMatchInfo("bob", "Pendulum");
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_TRUE(roundResultIsPending());
+  TEST_ASSERT_EQUAL_STRING("alice", roundControllerGetContextId());
+  TEST_ASSERT_EQUAL_STRING("Roundabout", roundControllerGetStageName());
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(1, testCommitCount);
+  roundControllerSetMatchInfo("bob", "Pendulum");
+  TEST_ASSERT_EQUAL_STRING("bob", roundControllerGetContextId());
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_context_changes_only_in_standby_and_preserves_pending_result);
   RUN_TEST(test_standby_reset_reports_idle_without_changing_context_or_submitting);
   RUN_TEST(test_physical_long_reset_discards_without_submission);
   RUN_TEST(test_all_targets_manual_stop_cannot_remove_automatic_misses);

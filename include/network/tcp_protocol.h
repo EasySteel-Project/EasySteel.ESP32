@@ -40,6 +40,7 @@ struct TcpServerMessage
   char runId[TCP_RUN_ID_BYTES];
   char contextId[TCP_CONTEXT_ID_BYTES];
   char stage[TCP_STAGE_NAME_BYTES];
+  char requestId[TCP_RUN_ID_BYTES];
   uint32_t sequence;
 };
 
@@ -61,7 +62,10 @@ size_t tcpProtocolSerializeEvent(
   const char *contextId = nullptr,
   uint32_t sequence = 0,
   const ResultHit *hits = nullptr,
-  int hitCount = 0);
+  int hitCount = 0,
+  const char *state = nullptr,
+  const char *stage = nullptr,
+  const char *requestId = nullptr);
 
 /// Parse and validate one server-to-device JSON message.
 /// Unknown v1 events are returned as TcpServerMessageType::Unknown.

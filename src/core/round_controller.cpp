@@ -611,6 +611,10 @@ const char *roundControllerGetContextId()
 
 void roundControllerSetMatchInfo(const char *contextId, const char *stage)
 {
+  if (!roundControllerIsIdle())
+  {
+    return;
+  }
   if (contextId && stage && (contextId[0] != '\0' || stage[0] != '\0'))
   {
     snprintf(currentContextId, sizeof(currentContextId), "%s", contextId);
