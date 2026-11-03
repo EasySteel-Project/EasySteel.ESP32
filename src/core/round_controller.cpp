@@ -763,6 +763,12 @@ void roundControllerTick(unsigned long currentMillis)
   switch (currentState)
   {
   case STANDBY:
+    // Let the operator establish idle state before assigning a match context.
+    // Do not clear the outbox, context or button state (including menu chords).
+    if (resetPressed)
+    {
+      networkSendEvent("reset", -1, 0);
+    }
     if ((!isMatchRound() || (offlineBufferGetCount() == 0 && !offlineBufferHasStorageError())) &&
         menuGetScreensaverTimeout() > 0 && currentMillis - lastActivityTime >= (unsigned long)menuGetScreensaverTimeout() * 60000UL)
     {

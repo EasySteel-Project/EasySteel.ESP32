@@ -102,13 +102,15 @@ static bool enqueueEvent(
   int missCount = 0,
   int penaltyCount = 0,
   const char *contextId = nullptr,
-  uint32_t sequence = 0)
+  uint32_t sequence = 0,
+  const ResultHit *hits = nullptr,
+  int hitCount = 0)
 {
   char payload[TCP_EVENT_MAX_BYTES] = {};
   const size_t length = tcpProtocolSerializeEvent(
     payload, sizeof(payload), chipId, deviceName, event, target, timeMs,
     targetCount, runId, rawTimeMs, missCount, penaltyCount,
-    contextId, sequence);
+    contextId, sequence, hits, hitCount);
   if (length == 0)
   {
     Serial.println("[TCP] Event exceeds the fixed protocol buffer");
@@ -218,7 +220,7 @@ static void queueOldestResult(const String& chipId, const String& deviceName)
   if (enqueueEvent(
         chipId, deviceName, "end", -1, run.timeMs, run.targetCount,
         TcpMessageKind::ConfirmedResult, run.runId,
-        run.rawTimeMs, run.missCount, run.penaltyCount, run.contextId))
+        run.rawTimeMs, run.missCount, run.penaltyCount, run.contextId, 0, run.hits, run.hitCount))
   {
     offlineBufferMarkOldestQueued(run.runId);
   }
@@ -323,6 +325,14 @@ bool tcpClientSendResult(
     return false;
   }
 
+  int targets[TCP_MAX_RESULT_HITS] = {};
+  unsigned long times[TCP_MAX_RESULT_HITS] = {};
+  const int hitCount = roundControllerGetRecordedHits(targets, times, TCP_MAX_RESULT_HITS);
+  ResultHit hits[TCP_MAX_RESULT_HITS] = {};
+  for (int index = 0; index < hitCount; index++)
+  {
+    hits[index] = {targets[index], times[index]};
+  }
   char runId[TCP_RUN_ID_BYTES] = {};
   createRunId(runId, sizeof(runId));
   if (!offlineBufferPush(
@@ -332,7 +342,7 @@ bool tcpClientSendResult(
         timeMs,
         missCount,
         penaltyCount,
-        roundControllerGetTargetCount()))
+        roundControllerGetTargetCount(), hits, hitCount))
   {
     Serial.println("[OUTBOX] Result not accepted; keep the pending result on the device");
     return false;

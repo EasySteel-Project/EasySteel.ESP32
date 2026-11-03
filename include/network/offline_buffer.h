@@ -12,6 +12,8 @@ struct BufferedRunData
   int missCount;
   int penaltyCount;
   int targetCount;
+  int hitCount;
+  ResultHit hits[TCP_MAX_RESULT_HITS];
 };
 
 constexpr size_t OFFLINE_BUFFER_CAPACITY = 20;
@@ -28,7 +30,9 @@ bool offlineBufferPush(
   unsigned long timeMs,
   int missCount,
   int penaltyCount,
-  int targetCount);
+  int targetCount,
+  const ResultHit *hits = nullptr,
+  int hitCount = 0);
 
 /// Copy the oldest run when it is ready to be queued for transmission.
 bool offlineBufferPeekOldestUnsent(BufferedRunData& run);

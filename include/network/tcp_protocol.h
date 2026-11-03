@@ -4,7 +4,7 @@
 #include <WiFiClient.h>
 
 constexpr int TCP_PROTOCOL_VERSION = 1;
-constexpr size_t TCP_EVENT_MAX_BYTES = 384;
+constexpr size_t TCP_EVENT_MAX_BYTES = 1024;
 constexpr size_t TCP_JSON_MAX_BYTES = TCP_EVENT_MAX_BYTES - 2;
 constexpr size_t TCP_RUN_ID_BYTES = 33;
 constexpr size_t TCP_CONTEXT_ID_BYTES = 48;
@@ -12,6 +12,17 @@ constexpr size_t TCP_STAGE_NAME_BYTES = 32;
 constexpr unsigned long TCP_MAX_ROUND_TIME_MS = 30000;
 constexpr int TCP_MAX_TARGET_COUNT = 5;
 constexpr int TCP_MAX_PENALTY_COUNT = 10;
+
+struct ResultHit
+{
+  int target;
+  unsigned long timeMs;
+};
+
+constexpr int TCP_MAX_RESULT_HITS = 16;
+
+// Preserve sensor order, including repeated Stop plate hits in All Targets mode.
+bool tcpProtocolValidateHits(const ResultHit *hits, int count, int targetCount);
 
 enum class TcpServerMessageType : uint8_t
 {
@@ -48,7 +59,9 @@ size_t tcpProtocolSerializeEvent(
   int missCount = 0,
   int penaltyCount = 0,
   const char *contextId = nullptr,
-  uint32_t sequence = 0);
+  uint32_t sequence = 0,
+  const ResultHit *hits = nullptr,
+  int hitCount = 0);
 
 /// Parse and validate one server-to-device JSON message.
 /// Unknown v1 events are returned as TcpServerMessageType::Unknown.

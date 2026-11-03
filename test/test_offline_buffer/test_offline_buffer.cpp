@@ -424,9 +424,91 @@ void test_buffer_clear_empties_and_persists_empty_snapshot(void)
     TEST_ASSERT_FALSE(offlineBufferPeekOldestUnsent(run));
 }
 
+void test_hits_survive_reboot_reconnect_and_serialize_in_sensor_order(void)
+{
+    ResultHit hits[] = {{3, 400}, {1, 800}, {4, 1200}, {2, 1600}, {0, 2000}};
+    TEST_ASSERT_TRUE(offlineBufferPush("with-hits", "stage", 2000, 2000, 0, 0, 5, hits, 5));
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    BufferedRunData run = {};
+    TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
+    TEST_ASSERT_EQUAL(5, run.hitCount);
+    TEST_ASSERT_TRUE(offlineBufferMarkOldestQueued(run.runId));
+    TEST_ASSERT_TRUE(offlineBufferCompleteOldestSend(run.runId, 10));
+    offlineBufferMarkAllUnsent();
+    TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
+    for (int index = 0; index < 5; index++)
+    {
+        TEST_ASSERT_EQUAL(hits[index].target, run.hits[index].target);
+        TEST_ASSERT_EQUAL_UINT32(hits[index].timeMs, run.hits[index].timeMs);
+    }
+    char json[TCP_EVENT_MAX_BYTES] = {};
+    TEST_ASSERT_GREATER_THAN(0, tcpProtocolSerializeEvent(json, sizeof(json), "device", "Lane", "end", -1,
+        run.timeMs, run.targetCount, run.runId, run.rawTimeMs, run.missCount, run.penaltyCount,
+        run.contextId, 0, run.hits, run.hitCount));
+    TEST_ASSERT_NOT_NULL(strstr(json, "\"hits\":[{\"target\":3,\"timeMs\":400}"));
+}
+
+void test_legacy_snapshot_keeps_results_without_inventing_hits(void)
+{
+    TEST_ASSERT_TRUE(pushRun("legacy", 2000, 2000, 0, 0));
+    // Recreate the original fixed-width v1 layout, including its checksum.
+    std::vector<uint8_t> legacy(SNAPSHOT_HEADER_BYTES + BACKUP_BUFFER_SIZE * LEGACY_RUN_BYTES, 0);
+    memcpy(legacy.data(), snapshot, SNAPSHOT_HEADER_BYTES);
+    memcpy(legacy.data() + SNAPSHOT_HEADER_BYTES, snapshot + SNAPSHOT_HEADER_BYTES, LEGACY_RUN_BYTES);
+    writeUint32(legacy.data() + 4, 1);
+    memcpy(snapshot, legacy.data(), legacy.size());
+    writeUint32(snapshot + 12, snapshotChecksum(legacy.size()));
+    legacy.assign(snapshot, snapshot + legacy.size());
+    mockNvs().durable = legacy;
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    BufferedRunData run = {};
+    TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
+    TEST_ASSERT_EQUAL_STRING("legacy", run.runId);
+    TEST_ASSERT_EQUAL(0, run.hitCount);
+    TEST_ASSERT_TRUE(pushRun("new", 2100, 2100, 0, 0));
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    TEST_ASSERT_EQUAL_UINT32(2, offlineBufferGetCount());
+}
+
+void test_invalid_hit_sequences_are_not_committed(void)
+{
+    ResultHit invalidTarget[] = {{5, 400}};
+    ResultHit backwards[] = {{1, 800}, {2, 400}};
+    ResultHit late[] = {{1, 30001}};
+    TEST_ASSERT_FALSE(offlineBufferPush("invalid-target", "", 2000, 2000, 0, 0, 5, invalidTarget, 1));
+    TEST_ASSERT_FALSE(offlineBufferPush("backwards", "", 2000, 2000, 0, 0, 5, backwards, 2));
+    TEST_ASSERT_FALSE(offlineBufferPush("late", "", 2000, 2000, 0, 0, 5, late, 1));
+    TEST_ASSERT_EQUAL_UINT32(0, offlineBufferGetCount());
+}
+
+void test_repeated_stop_plate_hits_and_full_recorder_fit_the_result_frame(void)
+{
+    ResultHit hits[TCP_MAX_RESULT_HITS] = {};
+    for (int index = 0; index < TCP_MAX_RESULT_HITS; index++)
+    {
+        hits[index] = {0, static_cast<unsigned long>(index + 1) * 1000};
+    }
+    TEST_ASSERT_TRUE(offlineBufferPush("12345678901234567890123456789012",
+        "12345678901234567890123456789012345678901234567", 15000, 30000, 4, 10, 5,
+        hits, TCP_MAX_RESULT_HITS));
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    BufferedRunData run = {};
+    TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
+    TEST_ASSERT_EQUAL(TCP_MAX_RESULT_HITS, run.hitCount);
+    char json[TCP_EVENT_MAX_BYTES] = {};
+    TEST_ASSERT_GREATER_THAN(0, tcpProtocolSerializeEvent(json, sizeof(json),
+        "1234567890123456789012345678901", "1234567890123456789012345678901", "end", -1,
+        run.timeMs, run.targetCount, run.runId, run.rawTimeMs, run.missCount, run.penaltyCount,
+        run.contextId, 0, run.hits, run.hitCount));
+}
+
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_repeated_stop_plate_hits_and_full_recorder_fit_the_result_frame);
+    RUN_TEST(test_hits_survive_reboot_reconnect_and_serialize_in_sensor_order);
+    RUN_TEST(test_legacy_snapshot_keeps_results_without_inventing_hits);
+    RUN_TEST(test_invalid_hit_sequences_are_not_committed);
     RUN_TEST(test_buffer_initial_empty);
     RUN_TEST(test_buffer_push_single_and_multiple);
     RUN_TEST(test_buffer_overflow_capacity);

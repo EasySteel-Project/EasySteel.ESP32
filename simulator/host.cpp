@@ -59,6 +59,10 @@ void hostConfigure(const String& server, uint16_t port, const String& id,
   deviceId = id;
   deviceName = name;
   outboxPath = outbox;
+  if (outboxPath.empty())
+  {
+    return;
+  }
   outboxLock = CreateFileA((outboxPath + ".lock").c_str(), GENERIC_READ | GENERIC_WRITE,
     0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, nullptr);
   if (outboxLock == INVALID_HANDLE_VALUE)
@@ -80,6 +84,10 @@ void hostShutdown()
 OutboxStorageReadResult outboxStorageRead(void* buffer, size_t capacity, size_t& length)
 {
   length = 0;
+  if (outboxPath.empty())
+  {
+    return OutboxStorageReadResult::Missing;
+  }
   HANDLE file = CreateFileA(outboxPath.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
   if (file == INVALID_HANDLE_VALUE)
@@ -97,6 +105,11 @@ OutboxStorageReadResult outboxStorageRead(void* buffer, size_t capacity, size_t&
 
 bool outboxStorageWrite(const void* buffer, size_t length)
 {
+  if (outboxPath.empty())
+  {
+    // The firmware queue remains in RAM for this simulator session only.
+    return true;
+  }
   const String temporary = outboxPath + ".tmp";
   HANDLE file = CreateFileA(temporary.c_str(), GENERIC_WRITE, 0, nullptr,
     CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);

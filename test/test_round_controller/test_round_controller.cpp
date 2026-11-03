@@ -10,6 +10,7 @@
 extern void onSensorHitIdx(int);
 extern bool testServerConnected, testCommitAllowed;
 extern int testCommitCount, testMissCount, testPenaltyCount;
+extern int testResetEventCount;
 extern unsigned long testRawTime, testFinalTime;
 static Button startButton(14), stopButton(12), resetButton(13);
 static HwButtons buttons{startButton, stopButton, resetButton};
@@ -45,6 +46,7 @@ void setUp()
   testServerConnected = true;
   testCommitAllowed = true;
   testCommitCount = 0;
+  testResetEventCount = 0;
   remoteControlInit();
   roundControllerInit(buttons);
 }
@@ -200,9 +202,20 @@ void test_all_targets_manual_stop_cannot_remove_automatic_misses()
   TEST_ASSERT_EQUAL(4, testPenaltyCount);
 }
 
+void test_standby_reset_reports_idle_without_changing_context_or_submitting()
+{
+  roundControllerSetMatchInfo("training-context", "Roundabout");
+  click(resetButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(1, testResetEventCount);
+  TEST_ASSERT_EQUAL_STRING("training-context", roundControllerGetContextId());
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_standby_reset_reports_idle_without_changing_context_or_submitting);
   RUN_TEST(test_physical_long_reset_discards_without_submission);
   RUN_TEST(test_all_targets_manual_stop_cannot_remove_automatic_misses);
   RUN_TEST(test_competition_freezes_first_stop_and_excludes_later_hits);

@@ -14,6 +14,8 @@ struct BufferedRun
   int missCount;
   int penaltyCount;
   int targetCount;
+  int hitCount;
+  ResultHit hits[TCP_MAX_RESULT_HITS];
   DeliveryState state;
   bool acknowledgementEligible;
   unsigned long sentAtMs;
@@ -29,11 +31,12 @@ static bool storageError = false;
 
 // Fixed-width little-endian format, independent of struct padding or host ABI.
 static constexpr size_t SNAPSHOT_HEADER_BYTES = 16;
-static constexpr size_t SNAPSHOT_RUN_BYTES = TCP_RUN_ID_BYTES + TCP_CONTEXT_ID_BYTES + 20;
+static constexpr size_t LEGACY_RUN_BYTES = TCP_RUN_ID_BYTES + TCP_CONTEXT_ID_BYTES + 20;
+static constexpr size_t SNAPSHOT_RUN_BYTES = LEGACY_RUN_BYTES + 4 + TCP_MAX_RESULT_HITS * 8;
 static constexpr size_t SNAPSHOT_BYTES = SNAPSHOT_HEADER_BYTES + BACKUP_BUFFER_SIZE * SNAPSHOT_RUN_BYTES;
 static uint8_t snapshot[SNAPSHOT_BYTES];
 static constexpr uint32_t SNAPSHOT_MAGIC = 0x424f5345; // ESOB
-static constexpr uint32_t SNAPSHOT_VERSION = 1;
+static constexpr uint32_t SNAPSHOT_VERSION = 2;
 
 static void writeUint32(uint8_t *bytes, uint32_t value)
 {
@@ -53,10 +56,10 @@ static uint32_t readUint32(const uint8_t *bytes)
   return value;
 }
 
-static uint32_t snapshotChecksum()
+static uint32_t snapshotChecksum(size_t length = SNAPSHOT_BYTES)
 {
   uint32_t crc = 0xffffffffU;
-  for (size_t index = 0; index < SNAPSHOT_BYTES; index++)
+  for (size_t index = 0; index < length; index++)
   {
     // The checksum field itself is excluded.
     if (index >= 12 && index < SNAPSHOT_HEADER_BYTES)
@@ -83,9 +86,15 @@ static void encodeRun(uint8_t *bytes, const BufferedRun& run)
   writeUint32(bytes + 8, static_cast<uint32_t>(run.missCount));
   writeUint32(bytes + 12, static_cast<uint32_t>(run.penaltyCount));
   writeUint32(bytes + 16, static_cast<uint32_t>(run.targetCount));
+  writeUint32(bytes + 20, static_cast<uint32_t>(run.hitCount));
+  for (int index = 0; index < run.hitCount; index++)
+  {
+    writeUint32(bytes + 24 + index * 8, static_cast<uint32_t>(run.hits[index].target));
+    writeUint32(bytes + 28 + index * 8, run.hits[index].timeMs);
+  }
 }
 
-static bool decodeRun(const uint8_t *bytes, BufferedRun& run)
+static bool decodeRun(const uint8_t *bytes, BufferedRun& run, bool legacy)
 {
   run = {};
   memcpy(run.runId, bytes, TCP_RUN_ID_BYTES);
@@ -108,6 +117,28 @@ static bool decodeRun(const uint8_t *bytes, BufferedRun& run)
   run.missCount = static_cast<int>(misses);
   run.penaltyCount = static_cast<int>(penalties);
   run.targetCount = static_cast<int>(targets);
+  if (!legacy)
+  {
+    const uint32_t count = readUint32(bytes + 20);
+    if (count > TCP_MAX_RESULT_HITS)
+    {
+      return false;
+    }
+    run.hitCount = static_cast<int>(count);
+    for (int index = 0; index < run.hitCount; index++)
+    {
+      const uint32_t target = readUint32(bytes + 24 + index * 8);
+      if (target >= targets)
+      {
+        return false;
+      }
+      run.hits[index] = {static_cast<int>(target), readUint32(bytes + 28 + index * 8)};
+    }
+    if (!tcpProtocolValidateHits(run.hits, run.hitCount, run.targetCount))
+    {
+      return false;
+    }
+  }
   run.state = DeliveryState::Unsent;
   return true;
 }
@@ -152,9 +183,11 @@ bool offlineBufferInit()
     storageReady = persistSnapshot();
     return storageReady;
   }
-  if (loaded != OutboxStorageReadResult::Loaded || length != sizeof(snapshot) ||
-      readUint32(snapshot) != SNAPSHOT_MAGIC || readUint32(snapshot + 4) != SNAPSHOT_VERSION ||
-      readUint32(snapshot + 8) > BACKUP_BUFFER_SIZE || readUint32(snapshot + 12) != snapshotChecksum())
+  const bool legacy = readUint32(snapshot + 4) == 1;
+  const size_t runBytes = legacy ? LEGACY_RUN_BYTES : SNAPSHOT_RUN_BYTES;
+  if (loaded != OutboxStorageReadResult::Loaded || length != SNAPSHOT_HEADER_BYTES + BACKUP_BUFFER_SIZE * runBytes ||
+      readUint32(snapshot) != SNAPSHOT_MAGIC || (!legacy && readUint32(snapshot + 4) != SNAPSHOT_VERSION) ||
+      readUint32(snapshot + 8) > BACKUP_BUFFER_SIZE || readUint32(snapshot + 12) != snapshotChecksum(length))
   {
     storageError = true;
     return false;
@@ -162,7 +195,7 @@ bool offlineBufferInit()
   const size_t count = readUint32(snapshot + 8);
   for (size_t index = 0; index < count; index++)
   {
-    if (!decodeRun(snapshot + SNAPSHOT_HEADER_BYTES + index * SNAPSHOT_RUN_BYTES, backupBuffer[index]))
+    if (!decodeRun(snapshot + SNAPSHOT_HEADER_BYTES + index * runBytes, backupBuffer[index], legacy))
     {
       storageError = true;
       return false;
@@ -181,7 +214,9 @@ bool offlineBufferPush(
   unsigned long timeMs,
   int missCount,
   int penaltyCount,
-  int targetCount)
+  int targetCount,
+  const ResultHit *hits,
+  int hitCount)
 {
   if (!offlineBufferCanAccept() || !runId || !runId[0] || strlen(runId) >= TCP_RUN_ID_BYTES ||
       (contextId && strlen(contextId) >= TCP_CONTEXT_ID_BYTES) ||
@@ -192,6 +227,10 @@ bool offlineBufferPush(
     return false;
   }
 
+  if (!tcpProtocolValidateHits(hits, hitCount, targetCount))
+  {
+    return false;
+  }
   BufferedRun run = {};
   snprintf(run.runId, sizeof(run.runId), "%s", runId);
   snprintf(run.contextId, sizeof(run.contextId), "%s", contextId ? contextId : "");
@@ -200,6 +239,11 @@ bool offlineBufferPush(
   run.missCount = missCount;
   run.penaltyCount = penaltyCount;
   run.targetCount = targetCount;
+  run.hitCount = hitCount;
+  for (int index = 0; index < hitCount; index++)
+  {
+    run.hits[index] = hits[index];
+  }
   run.state = DeliveryState::Unsent;
   run.acknowledgementEligible = false;
   run.sentAtMs = 0;
@@ -231,6 +275,8 @@ bool offlineBufferPeekOldestUnsent(BufferedRunData& run)
   run.missCount = oldest.missCount;
   run.penaltyCount = oldest.penaltyCount;
   run.targetCount = oldest.targetCount;
+  run.hitCount = oldest.hitCount;
+  memcpy(run.hits, oldest.hits, sizeof(run.hits));
   return true;
 }
 

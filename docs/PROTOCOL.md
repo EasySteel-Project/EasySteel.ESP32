@@ -8,8 +8,8 @@ This document is the binding integration contract between EasySteel ESP32 firmwa
 - Default TCP port: `53421`.
 - Each frame contains exactly one UTF-8 encoded JSON object followed by `\n`.
 - Receivers also accept `\r\n`; the optional `\r` is delimiter data, not JSON payload.
-- The JSON payload may contain at most **382 UTF-8 bytes** in either direction.
-- A frame may therefore contain at most **383 bytes**, including `\n` but excluding an optional `\r`.
+- The JSON payload may contain at most **1022 UTF-8 bytes** in either direction.
+- A frame may therefore contain at most **1023 bytes**, including `\n` but excluding an optional `\r`.
 - Empty lines are ignored.
 - Invalid UTF-8, invalid JSON, oversized frames, duplicate JSON properties, and messages that violate this contract are discarded as a complete frame.
 - After an oversized frame begins, all bytes are discarded through the next `\n`.
@@ -96,6 +96,29 @@ Example:
 ```json
 {"protocolVersion":1,"deviceId":"EasySteel_6134","deviceName":"Lane 1","event":"end","timeMs":7250,"targetCount":5,"runId":"91af20c3-7","rawTimeMs":1250,"missCount":1,"penaltyCount":2,"penaltyTimeMs":6000,"contextId":"match-17:stage-3"}
 ```
+
+New firmware includes an optional `hits` array in each confirmed result, in chronological sensor order:
+
+```json
+"hits":[{"target":1,"timeMs":400},{"target":2,"timeMs":800},{"target":0,"timeMs":1250}]
+```
+
+Each entry contains a required integer `target` (`0` to `targetCount - 1`) and
+`timeMs` (elapsed milliseconds from the start signal, not a delta). Targets are
+not required to be unique (All Targets can record repeated Stop plate hits); times
+are nondecreasing and range from `0` to `30000`. The array contains at most 16
+entries, matching the firmware recorder. A manual stop or timeout can retain hits
+after the Stop plate time used as `rawTimeMs`. Split deltas are derived from consecutive entries.
+Missing `hits` on older stored results means unavailable detail, never zero times.
+Live `hit` events remain best effort; confirmed `hits` survive reconnects and reboot
+in the result outbox and are stored in the immutable audit payload before ACK.
+Hit differences for the same result key are divergent duplicates and receive no ACK.
+
+Deploy the updated RangeControl/LaneMonitor together with firmware or simulator:
+older receivers enforce the previous 382-byte limit and may reject extended results.
+The outbox reads version 1 snapshots without inventing missing hit data and writes
+version 2 snapshots with hit details on subsequent commits. Downgrading firmware
+cannot read version 2 snapshots; drain the outbox before downgrading.
 
 The durable idempotency key used by RangeControl is the pair `(deviceId, runId)`. `runId` must never be reused by a device, including after a reboot.
 

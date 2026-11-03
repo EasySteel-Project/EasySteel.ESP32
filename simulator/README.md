@@ -88,13 +88,15 @@ This interface exists only in the PC simulator and does not change Protocol v1.
 
 ## Retained results and limits
 
-Confirmed results use the original firmware outbox format, retry after missing ACKs,
-and are removed only after acknowledgement. The host storage adapter writes a temporary
-snapshot, flushes it, and replaces the previous file. The default file is
-`<device-id>.outbox` in the working directory; override with `-Outbox` / `--outbox`.
-Reuse the same device ID and file after restarting. An exclusive lock prevents two
-simulators sharing the same file. Invalid storage fails closed and is not repaired.
-Use different IDs and outboxes for separate simulated devices.
+By default every process starts with an empty result queue. Confirmed results stay
+in RAM for the current session and retry after missing ACKs, including reconnects.
+Stopping or restarting discards pending simulated results; existing outbox files
+are ignored. Real ESP32 result persistence is unaffected.
+
+For explicit persistence/recovery tests, pass `-Outbox FILE` / `--outbox FILE`.
+Only then does the host storage adapter flush and replace a file snapshot, recover
+it on restart, and lock it against concurrent use. Invalid storage fails closed.
+Use different IDs and files for separate simulated devices in these tests.
 
 Configuration changes are session-only. Unconfirmed rounds are RAM-only, as on the
 ESP32. An offline official round requires a previously established match session/context.

@@ -227,11 +227,6 @@ int run(int argc, char** argv)
   }
   IPAddress address;
   if (!address.fromString(server)) { throw std::runtime_error("--server must be an IPv4 address"); }
-  if (outbox.empty())
-  {
-    outbox = id + ".outbox";
-    std::replace(outbox.begin(), outbox.end(), ':', '_');
-  }
   if (pipeMode && !scriptPath.empty()) { throw std::runtime_error("Use either --pipe or --script"); }
   std::ifstream script;
   if (!scriptPath.empty())
@@ -247,7 +242,7 @@ int run(int argc, char** argv)
   menuSetLanguage(Language::EN);
   tcpClientInit();
   std::cout << "EasySteel SIMULATOR | " << id << " | " << server << ':' << port
-    << " | outbox=" << outbox << std::endl;
+    << " | outbox=" << (outbox.empty() ? "session-only" : outbox) << std::endl;
   help();
   status();
   unsigned long waitStarted = 0, waitDuration = 0, awaitStarted = 0;

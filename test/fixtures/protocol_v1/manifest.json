@@ -233,7 +233,7 @@
     "encoding": "binary",
     "expectedResult": "accepted",
     "expectedEvent": "none",
-    "expectedPayloadBytes": 382,
+    "expectedPayloadBytes": 1022,
     "expectedCompleteCount": 1
   },
   {

@@ -245,6 +245,26 @@ static bool hasValidUniqueTopLevelProperties(const char *json, size_t length)
   return !inString && !readingProperty && propertyCount > 0;
 }
 
+bool tcpProtocolValidateHits(const ResultHit *hits, int count, int targetCount)
+{
+  if (count < 0 || count > TCP_MAX_RESULT_HITS || (count > 0 && !hits))
+  {
+    return false;
+  }
+  unsigned long previous = 0;
+  for (int index = 0; index < count; index++)
+  {
+    const ResultHit& hit = hits[index];
+    if (hit.target < 0 || hit.target >= targetCount ||
+        hit.timeMs < previous || hit.timeMs > TCP_MAX_ROUND_TIME_MS)
+    {
+      return false;
+    }
+    previous = hit.timeMs;
+  }
+  return true;
+}
+
 size_t tcpProtocolSerializeEvent(
   char *buffer,
   size_t capacity,
@@ -259,7 +279,9 @@ size_t tcpProtocolSerializeEvent(
   int missCount,
   int penaltyCount,
   const char *contextId,
-  uint32_t sequence)
+  uint32_t sequence,
+  const ResultHit *hits,
+  int hitCount)
 {
   if (!buffer || capacity < 2 || !event ||
       !isIdentifier(chipId.c_str(), 32, false) ||
@@ -299,7 +321,8 @@ size_t tcpProtocolSerializeEvent(
 
   if (isEndEvent)
   {
-    if (!isIdentifier(runId, TCP_RUN_ID_BYTES, false) ||
+    if (!tcpProtocolValidateHits(hits, hitCount, targetCount) ||
+        !isIdentifier(runId, TCP_RUN_ID_BYTES, false) ||
         missCount < 0 || missCount > targetCount - 1 ||
         penaltyCount < missCount || penaltyCount > TCP_MAX_PENALTY_COUNT ||
         rawTimeMs > timeMs ||
@@ -311,6 +334,16 @@ size_t tcpProtocolSerializeEvent(
       return 0;
     }
 
+    if (hitCount > 0)
+    {
+      JsonArray array = doc["hits"].to<JsonArray>();
+      for (int index = 0; index < hitCount; index++)
+      {
+        JsonObject hit = array.add<JsonObject>();
+        hit["target"] = hits[index].target;
+        hit["timeMs"] = hits[index].timeMs;
+      }
+    }
     doc["runId"] = runId;
     doc["rawTimeMs"] = rawTimeMs;
     doc["missCount"] = missCount;

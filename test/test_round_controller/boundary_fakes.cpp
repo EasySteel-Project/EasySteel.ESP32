@@ -1,4 +1,5 @@
 #include "display.h"
+#include <cstring>
 #include "network.h"
 #include "offline_buffer.h"
 #include "mock_globals.cpp"
@@ -22,6 +23,7 @@ void displayExitScreensaver() {}
 bool testServerConnected = false;
 bool testCommitAllowed = true;
 int testCommitCount = 0;
+int testResetEventCount = 0;
 unsigned long testRawTime = 0;
 unsigned long testFinalTime = 0;
 int testMissCount = 0;
@@ -29,7 +31,9 @@ int testPenaltyCount = 0;
 bool networkIsProvisioning() { return false; }
 bool networkIsWiFiConnected() { return true; }
 bool networkIsServerConnected() { return testServerConnected; }
-void networkSendEvent(const char*, int, unsigned long) {}
+void networkSendEvent(const char* event, int, unsigned long) {
+  if (strcmp(event, "reset") == 0) { testResetEventCount++; }
+}
 bool networkSendResult(unsigned long raw, unsigned long time, int misses, int penalties, const char*)
 {
   if (!testCommitAllowed) { return false; }
