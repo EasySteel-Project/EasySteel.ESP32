@@ -77,9 +77,17 @@ static bool acceptedHits[MAX_TARGETS] = {};
 
 // --- Shared Helpers ---
 
+static void sendRoundEvent(const char *event, int target, unsigned long timeMs)
+{
+  if (menuGetRoundMode() != 2)
+  {
+    networkSendEvent(event, target, timeMs);
+  }
+}
+
 static bool isMatchRound()
 {
-  if (currentRoundIsSoloTraining)
+  if (currentRoundIsSoloTraining || menuGetRoundMode() == 2)
   {
     return false;
   }
@@ -135,9 +143,13 @@ static void renderStandbyScreen()
 }
 
 
-static void resetToStandby()
+static void resetToStandby(bool keepDrill = false)
 {
   roundResultDiscard();
+  if (!keepDrill)
+  {
+    menuSetRoundMode(0);
+  }
   sensorIsrDisable();
   currentState = STANDBY;
   ledsReset();
@@ -192,17 +204,6 @@ static bool isStopPlateHitLast()
   if (recordedHitCount == 0)
     return false;
   return recordedHits[recordedHitCount - 1].targetId == 0;
-}
-
-static bool allIntermediateTargetsHit()
-{
-  int targetCount = menuGetTargetCount();
-  for (int i = 1; i < targetCount; i++)
-  {
-    if (!acceptedHits[i])
-      return false;
-  }
-  return true;
 }
 
 static void renderConfirmationFailure()
@@ -381,7 +382,7 @@ static void startRound(unsigned long currentMillis)
   buzzerPlay(BuzzerPattern::Start, currentMillis);
   lastRunningDispUpdate = currentMillis;
   displayUpdateBigTime(STR_GO, STR_INITIAL_TIME_VALUE, STR_UNIT_SECONDS);
-  networkSendEvent("start", -1, 0);
+  sendRoundEvent("start", -1, 0);
   Serial.println("[ROUND] Round started!");
 }
 
@@ -405,7 +406,7 @@ static void processHits()
     }
     acceptedHits[i] = true;
     ledTargetSet(i, true);
-    networkSendEvent("hit", i, splitTime);
+    sendRoundEvent("hit", i, splitTime);
 
     if (recordedHitCount < MAX_RECORDED_HITS)
     {
@@ -432,7 +433,7 @@ static void processHits()
     Serial.print(splitTime);
     Serial.println(" ms");
     if (menuGetRoundMode() == 2 ||
-        (i == 0 && (!menuGetRequireAllTargets() || allIntermediateTargetsHit())))
+        i == 0)
     {
       break;
     }
@@ -494,14 +495,14 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
   if (startPressed)
   {
     currentRoundIsSoloTraining =
-      remoteControlGetState() == RemoteControlState::Paired &&
+      menuGetRoundMode() != 2 && remoteControlGetState() == RemoteControlState::Paired &&
       !remoteControlIsPcConnected();
     if (isMatchRound() && !offlineBufferCanAccept())
     {
       renderStandbyScreen();
       return;
     }
-    networkSendEvent("start_pressed", -1, 0);
+    sendRoundEvent("start_pressed", -1, 0);
     unsigned long randomDelayMs = esp_random() % (START_DELAY_MAX_MS - START_DELAY_MIN_MS) + START_DELAY_MIN_MS;
     unsigned long prepDelayMs = static_cast<unsigned long>(menuGetPreparationDelay()) * 1000UL;
     countdownId = roundStateNextCountdownId(countdownId);
@@ -559,7 +560,7 @@ void roundControllerInit(HwButtons& buttons)
   int targetCount = storageLoadTargetCount();
   menuSetTargetCount(targetCount);
 
-  menuSetRoundMode(storageLoadRoundMode());
+  menuSetRoundMode(0);
   menuSetScreensaverTimeout(storageLoadScreensaverTimeout());
   menuSetPreparationDelay(storageLoadPreparationDelay());
 
@@ -650,7 +651,7 @@ void roundControllerTick(unsigned long currentMillis)
   {
     if (!menuTick(currentMillis))
     {
-      resetToStandby();
+      resetToStandby(true);
     }
     return;
   }
@@ -718,8 +719,8 @@ void roundControllerTick(unsigned long currentMillis)
       }
       else if (currentState == FINISHED)
       {
-        if (!currentRoundIsSoloTraining) { return; }
-        resetToStandby();
+        if (!currentRoundIsSoloTraining && menuGetRoundMode() != 2) { return; }
+        resetToStandby(true);
         handleStandbyInput(currentMillis, true);
         inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
         return;
@@ -741,9 +742,9 @@ void roundControllerTick(unsigned long currentMillis)
     {
       if (currentState == FINISHED)
       {
-        if (!currentRoundIsSoloTraining) { return; }
+        if (!currentRoundIsSoloTraining && menuGetRoundMode() != 2) { return; }
         resetToStandby();
-        networkSendEvent("reset", -1, 0);
+        sendRoundEvent("reset", -1, 0);
         inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
         return;
       }
@@ -758,7 +759,7 @@ void roundControllerTick(unsigned long currentMillis)
   if (resetPressed && roundStateAllowsImmediateReset(currentState))
   {
     resetToStandby();
-    networkSendEvent("reset", -1, 0);
+    sendRoundEvent("reset", -1, 0);
     Serial.println("[BTN] Reset pressed during active round");
     inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
     return;
@@ -771,7 +772,11 @@ void roundControllerTick(unsigned long currentMillis)
     // Do not clear the outbox, context or button state (including menu chords).
     if (resetPressed)
     {
-      networkSendEvent("reset", -1, 0);
+      if (menuGetRoundMode() == 2)
+      {
+        resetToStandby();
+      }
+      sendRoundEvent("reset", -1, 0);
     }
     if ((!isMatchRound() || (offlineBufferGetCount() == 0 && !offlineBufferHasStorageError())) &&
         menuGetScreensaverTimeout() > 0 && currentMillis - lastActivityTime >= (unsigned long)menuGetScreensaverTimeout() * 60000UL)
@@ -815,7 +820,7 @@ void roundControllerTick(unsigned long currentMillis)
       sensorIsrDisable();
       resetToStandby();
       buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
-      networkSendEvent("reset", -1, 0);
+      sendRoundEvent("reset", -1, 0);
       Serial.println("[DELAY] Countdown aborted by button press");
       inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
       return;
@@ -875,7 +880,7 @@ void roundControllerTick(unsigned long currentMillis)
     lastActivityTime = currentMillis;
     if (roundStateAdvanceFalseStart(currentState, falseStartStartedAt, currentMillis) == STANDBY)
     {
-      resetToStandby();
+      resetToStandby(true);
       inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
     }
     break;
@@ -887,7 +892,7 @@ void roundControllerTick(unsigned long currentMillis)
     if (sensorIsrTakeDroppedHitCount() > 0)
     {
       Serial.println("[ROUND] Sensor queue overflow; discarding invalid round");
-      networkSendEvent("reset", -1, 0);
+      sendRoundEvent("reset", -1, 0);
       buzzerPlay(BuzzerPattern::DoubleShort, currentMillis);
       resetToStandby();
       return;
@@ -937,12 +942,7 @@ void roundControllerTick(unsigned long currentMillis)
     }
     else
     {
-      bool requireAll = menuGetRequireAllTargets();
-      bool finishCondition = requireAll
-        ? (allIntermediateTargetsHit() && isStopPlateHitLast())
-        : acceptedHits[0];
-
-      if (finishCondition)
+      if (acceptedHits[0])
       {
         unsigned long lastStop = getLastStopPlateTime();
         unsigned long elapsed = currentMillis - startTime;
@@ -970,7 +970,7 @@ void roundControllerTick(unsigned long currentMillis)
       float progress = (float)elapsed / (float)ROUND_TIMEOUT_MS;
 
       unsigned long dispTimeMs = elapsed;
-      if (!menuGetRequireAllTargets() && isStopPlateHitLast())
+      if (isStopPlateHitLast())
       {
         unsigned long lastStop = getLastStopPlateTime();
         if (lastStop > 0)
@@ -1009,7 +1009,7 @@ void roundControllerTick(unsigned long currentMillis)
         resetLongHandled = true;
         resetHoldActive = false;
         resetToStandby();
-        networkSendEvent("reset", -1, 0);
+        sendRoundEvent("reset", -1, 0);
         buzzerPlay(BuzzerPattern::Confirm, currentMillis);
         Serial.println("[BTN] Reset button held (Long Press) - Round Reset");
         inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
@@ -1046,13 +1046,13 @@ void roundControllerTick(unsigned long currentMillis)
     {
       if (menuGetRoundMode() == 2)
       {
-        // Confirm the previous reaction result before immediately starting the next attempt.
+        // Discard the local reaction time before starting the next attempt.
         if (!submitFinishedResult())
         {
           inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
           return;
         }
-        resetToStandby();
+        resetToStandby(true);
         handleStandbyInput(currentMillis, true);
         return;
       }
@@ -1157,12 +1157,11 @@ int roundControllerGetRoundMode()
 
 bool roundControllerSetRoundMode(int mode)
 {
-  if (currentState != STANDBY || mode < 0 || mode > 2)
+  if (currentState != STANDBY || (mode != 0 && mode != 2))
   {
     return false;
   }
   menuSetRoundMode(mode);
-  storageSaveRoundMode(mode);
   renderStandbyScreen();
   return true;
 }
@@ -1171,7 +1170,7 @@ unsigned long roundControllerGetElapsedMs(unsigned long currentMillis)
 {
   if (currentState == RUNNING)
   {
-    if (!menuGetRequireAllTargets() && isStopPlateHitLast())
+    if (isStopPlateHitLast())
     {
       unsigned long lastStop = getLastStopPlateTime();
       if (lastStop > 0)

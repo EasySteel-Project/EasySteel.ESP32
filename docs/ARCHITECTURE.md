@@ -27,7 +27,7 @@ The desktop application must not start, arm, stop, reset, correct, or otherwise 
 
 A phone may act as a low-priority remote control only for Solo Training after explicit physical release through the dedicated **Phone Training** entry in the ESP32 main menu. The ESP32 displays a four-digit PIN for 60 seconds. After successful pairing, exactly one phone receives a volatile session token. Five invalid PIN attempts close the pairing window.
 
-The paired phone may select Competition, All Targets, or Drill while in `STANDBY`, start a run, stop a countdown or running round, and reset or discard a training run. Requests enter a bounded command slot and are validated by the ESP32 state machine; the web server never writes round state, timing, hits, or scoring data directly.
+The paired phone may enter local Reaction Drill or return to Competition while in `STANDBY`, start a run, stop a countdown or running round, and reset or discard a training run. Requests enter a bounded command slot and are validated by the ESP32 state machine; the web server never writes round state, timing, hits, or scoring data directly.
 
 Physical controls always have priority over a queued phone request. A desktop connection immediately revokes the phone session and blocks new pairing. Desktop disconnection does not restore mobile control; a new physical release is required.
 

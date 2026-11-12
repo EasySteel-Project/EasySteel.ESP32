@@ -200,7 +200,7 @@ void displayUpdateStandby(
   }
   else
   {
-    snprintf(modeTag, sizeof(modeTag), STR_MODE_TAG_TARGET_COUNT_FORMAT, (roundMode == 1) ? STR_MODE_TAG_ALL : STR_MODE_TAG_WK, targetCount);
+    snprintf(modeTag, sizeof(modeTag), STR_MODE_TAG_TARGET_COUNT_FORMAT, STR_MODE_TAG_WK, targetCount);
   }
   int tagLen = strlen(modeTag);
 
@@ -223,7 +223,7 @@ void displayUpdateStandby(
   snprintf(leftBuf, sizeof(leftBuf), "%.*s", maxChars, leftText);
   oled.print(leftBuf);
 
-  // Right-aligned Match config tag (e.g. "WK(5Z)" or "Alle(5Z)" or "Drill")
+  // Right-aligned Match config tag (e.g. "WK(5Z)" or "Drill")
   oled.setCursor(128 - tagLen * 6, 13);
   oled.print(modeTag);
 

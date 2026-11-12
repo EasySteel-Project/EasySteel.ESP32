@@ -48,13 +48,18 @@ Enter commands in the console; time and network processing continue while typing
 | `confirm` | Short Reset in `finished`: confirm and queue the result |
 | `discard` | Hold Reset in `finished`: discard without sending a result |
 | `penalty` | Short Stop in `finished`: add a penalty using firmware rules |
-| `mode 0`, `mode 1`, `mode 2` | Competition, All Targets, Reaction Drill; Standby only |
+| `drill` | Enter local Reaction Drill from Standby; Start repeats, Reset exits to Competition |
+| `mode 0`, `mode 2` | Compatibility commands for Competition / local Reaction Drill; value 1 is rejected |
 | `targets 1..5`, `prep 0..30` | Target count or preparation delay in seconds; Standby only |
 | `offline`, `online` | Disconnect or allow automatic reconnection |
 | `status` | State, connection, time, misses, penalties, splits, context and outbox |
 | `wait 500` | Wait 500 ms before reading another command; the loop keeps running |
 | `await running` | Wait for `connected`, `running`, `finished`, `standby` or `drained` (15 s timeout) |
 | `help`, `quit` | Command overview or exit |
+
+Competition is the startup default. Reaction Drill times stay local: no round
+events, official result, or offline result entry is created. Connection status and
+previously queued Competition delivery remain active.
 
 Start, wait for `running`, hit intermediate targets, then `hit 0`. The result remains
 local until `confirm`. Wait at least 500 ms after a button action before another one

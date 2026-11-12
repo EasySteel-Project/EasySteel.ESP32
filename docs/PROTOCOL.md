@@ -133,7 +133,7 @@ New firmware includes an optional `hits` array in each confirmed result, in chro
 
 Each entry contains a required integer `target` (`0` to `targetCount - 1`) and
 `timeMs` (elapsed milliseconds from the start signal, not a delta). Targets are
-not required to be unique (All Targets can record repeated Stop plate hits); times
+not required to be unique (older firmware could record repeated Stop plate hits); times
 are nondecreasing and range from `0` to `30000`. The array contains at most 16
 entries, matching the firmware recorder. A manual stop or timeout can retain hits
 after the Stop plate time used as `rawTimeMs`. Split deltas are derived from consecutive entries.

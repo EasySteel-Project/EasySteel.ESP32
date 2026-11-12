@@ -22,8 +22,10 @@ void displayExitScreensaver() {}
 
 bool testServerConnected = false;
 bool testCommitAllowed = true;
+bool testBufferCanAccept = true;
 int testCommitCount = 0;
 int testResetEventCount = 0;
+int testRoundEventCount = 0;
 unsigned long testRawTime = 0;
 unsigned long testFinalTime = 0;
 int testMissCount = 0;
@@ -32,6 +34,7 @@ bool networkIsProvisioning() { return false; }
 bool networkIsWiFiConnected() { return true; }
 bool networkIsServerConnected() { return testServerConnected; }
 void networkSendEvent(const char* event, int, unsigned long) {
+  if (strcmp(event, "start") == 0 || strcmp(event, "start_pressed") == 0 || strcmp(event, "hit") == 0) { testRoundEventCount++; }
   if (strcmp(event, "reset") == 0) { testResetEventCount++; }
 }
 bool networkSendResult(unsigned long raw, unsigned long time, int misses, int penalties, const char*)
@@ -52,7 +55,7 @@ bool networkReconnectWiFi(Button*) { return false; }
 void networkStartAPMode() {}
 void networkStartWPS() {}
 void networkResetCredentials() {}
-bool offlineBufferCanAccept() { return true; }
+bool offlineBufferCanAccept() { return testBufferCanAccept; }
 bool offlineBufferHasStorageError() { return !testCommitAllowed; }
 size_t offlineBufferGetCount() { return 0; }
 bool offlineBufferClear() { return true; }

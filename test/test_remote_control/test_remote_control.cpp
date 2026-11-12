@@ -129,7 +129,8 @@ void test_action_policy_matches_solo_training_controls(void)
 
   TEST_ASSERT_TRUE(remoteControlActionAllowed(RemoteControlAction::SetMode, STANDBY, 0));
   TEST_ASSERT_TRUE(remoteControlActionAllowed(RemoteControlAction::SetMode, STANDBY, 2));
-  TEST_ASSERT_FALSE(remoteControlActionAllowed(RemoteControlAction::SetMode, STANDBY, -1));
+  TEST_ASSERT_FALSE(remoteControlActionAllowed(RemoteControlAction::SetMode, STANDBY, 1));
+    TEST_ASSERT_FALSE(remoteControlActionAllowed(RemoteControlAction::SetMode, STANDBY, -1));
   TEST_ASSERT_FALSE(remoteControlActionAllowed(RemoteControlAction::SetMode, STANDBY, 3));
   TEST_ASSERT_FALSE(remoteControlActionAllowed(RemoteControlAction::SetMode, RUNNING, 1));
 

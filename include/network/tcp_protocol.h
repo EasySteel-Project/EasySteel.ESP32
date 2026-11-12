@@ -21,7 +21,7 @@ struct ResultHit
 
 constexpr int TCP_MAX_RESULT_HITS = 16;
 
-// Preserve sensor order, including repeated Stop plate hits in All Targets mode.
+// Preserve sensor order, including repeated Stop plate hits from older firmware.
 bool tcpProtocolValidateHits(const ResultHit *hits, int count, int targetCount);
 
 enum class TcpServerMessageType : uint8_t

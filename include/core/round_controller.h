@@ -47,7 +47,7 @@ unsigned long roundControllerGetLastRoundTimeMs();
 /// Get the last completed round penalty count.
 int roundControllerGetLastPenaltyCount();
 
-/// Get the active round mode (0=Competition, 1=All Targets, 2=Reaction Drill).
+/// Get the active round mode (0=Competition, 2=local Reaction Drill; 1 is retired).
 int roundControllerGetRoundMode();
 
 /// Set active round mode while idle. Returns true on success.

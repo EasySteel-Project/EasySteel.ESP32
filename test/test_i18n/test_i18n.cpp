@@ -16,7 +16,7 @@ void test_i18n_default_language_is_de(void) {
     TEST_ASSERT_EQUAL_STRING("Deutsch", i18nGetLanguageName());
     TEST_ASSERT_EQUAL_STRING("Ready", i18n().ready);
     TEST_ASSERT_EQUAL_STRING("STANDBY", i18n().prepare);
-    TEST_ASSERT_EQUAL_STRING("Stop plate treffen", i18n().drillHint);
+    TEST_ASSERT_EQUAL_STRING("Beliebiges Ziel", i18n().drillHint);
     TEST_ASSERT_EQUAL_STRING("Vorlaufzeit", i18n().prepDelay);
     TEST_ASSERT_EQUAL_STRING("Vorlaufzeit (0-30s)", i18nWeb().webPrepDelay);
     TEST_ASSERT_EQUAL_STRING("Abmelden", i18nWeb().trainingDisconnect);
@@ -29,7 +29,7 @@ void test_i18n_switch_to_en(void) {
     TEST_ASSERT_EQUAL_STRING("English", i18nGetLanguageName());
     TEST_ASSERT_EQUAL_STRING("Ready", i18n().ready);
     TEST_ASSERT_EQUAL_STRING("STANDBY", i18n().prepare);
-    TEST_ASSERT_EQUAL_STRING("Hit Stop plate", i18n().drillHint);
+    TEST_ASSERT_EQUAL_STRING("Hit any target", i18n().drillHint);
     TEST_ASSERT_EQUAL_STRING("Prep Delay", i18n().prepDelay);
     TEST_ASSERT_EQUAL_STRING("Prep Delay (0-30s)", i18nWeb().webPrepDelay);
     TEST_ASSERT_EQUAL_STRING("START", i18nWeb().trainingStart);

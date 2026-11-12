@@ -7,7 +7,7 @@ The ESP32 is the authoritative system for round state, timing, hits, penalties, 
 ## Features
 
 - Five interrupt-driven target inputs with debounce and global crosstalk suppression
-- Competition, all-targets training, and reaction drill modes
+- Competition by default and directly accessible local Reaction Drill
 - Physical start, stop, and reset controls for range officers
 - SH1106 OLED, target LEDs, status LED, and non-blocking buzzer patterns
 - Wi-Fi provisioning, offline operation, WPS, and authenticated OTA updates
@@ -89,7 +89,7 @@ The device enters `FINISHED` before submitting a result so the range officer can
 
 - Reset short press: confirm and submit exactly one `end` event
 - Reset long press: discard the result and submit `reset`
-- Reaction Drill start press: confirm the displayed result and prepare the next attempt
+- Reaction Drill start press: repeat locally; Reset exits to Competition without sending a result
 
 ## TCP protocol
 

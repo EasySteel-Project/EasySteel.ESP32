@@ -22,7 +22,6 @@ enum MenuState
   MENU_STATE_MAIN_CAT,
   MENU_STATE_TARGET_MENU,
   MENU_STATE_TARGET_COUNT_EDIT,
-  MENU_STATE_STOP_MODE_EDIT,
   MENU_STATE_PREP_DELAY_EDIT,
   MENU_STATE_SCREENSAVER_EDIT,
   MENU_STATE_LANGUAGE_EDIT,
@@ -41,7 +40,7 @@ static bool menuActive = false;
 static MenuState currentState = MENU_STATE_MAIN_CAT;
 
 // Selection indices
-static int mainCatIndex = 0;       // 0..5
+static int mainCatIndex = 0;       // 0..6
 static int targetSubIndex = 0;     // 0..4
 static int netItemIndex = 0;       // 0..12
 static int testSelectIndex = 0;    // 0..3
@@ -62,8 +61,8 @@ static unsigned long resetPressStartTime = 0;
 static bool resetWasHeldLong = false;
 
 static constexpr unsigned long HOLD_LONG_PRESS_MS = 1000;
-static constexpr int MAIN_CAT_COUNT = 6;
-static constexpr int TARGET_SUB_COUNT = 6;
+static constexpr int MAIN_CAT_COUNT = 7;
+static constexpr int TARGET_SUB_COUNT = 5;
 static constexpr int NET_ITEM_COUNT = 13;
 static constexpr int TEST_SELECT_COUNT = 4;
 
@@ -83,7 +82,6 @@ static void waitForMenuFeedback(unsigned long durationMs)
 static void saveSettings()
 {
   storageSaveTargetCount(configuredTargetCount);
-  storageSaveRoundMode(configuredRoundMode);
   storageSaveScreensaverTimeout(configuredScreensaverTimeout);
   storageSavePreparationDelay(configuredPreparationDelay);
   storageSaveLanguage(static_cast<int>(configuredLanguage));
@@ -121,11 +119,6 @@ void menuSetTargetCount(int count)
   configuredTargetCount = count;
 }
 
-bool menuGetRequireAllTargets()
-{
-  return configuredRoundMode == 1;
-}
-
 int menuGetRoundMode()
 {
   return configuredRoundMode;
@@ -133,7 +126,7 @@ int menuGetRoundMode()
 
 void menuSetRoundMode(int mode)
 {
-  configuredRoundMode = mode;
+  configuredRoundMode = mode == 2 ? 2 : 0;
 }
 
 int menuGetPreparationDelay()
@@ -192,6 +185,7 @@ static void menuUpdateDisplay()
   case MENU_STATE_MAIN_CAT:
   {
     const char *mainItems[MAIN_CAT_COUNT] = {
+      STR_MODE_REACTION,
       STR_CAT_TARGETS,
       STR_CAT_PHONE_TRAINING,
       STR_CAT_NETWORK,
@@ -207,22 +201,11 @@ static void menuUpdateDisplay()
 
   case MENU_STATE_TARGET_MENU:
   {
-    char item1[24];
-    snprintf(item1, sizeof(item1), "1. %s", STR_TARGET_COUNT);
-    char item2[24];
-    snprintf(item2, sizeof(item2), "2. %s", STR_STOP_MODE);
-    char item3[24];
-    snprintf(item3, sizeof(item3), "3. %s", STR_PREP_DELAY);
-    char item4[24];
-    snprintf(item4, sizeof(item4), "4. %s", STR_SCREENSAVER);
-    char item5[24];
-    snprintf(item5, sizeof(item5), "5. %s", STR_LANGUAGE);
     const char *targetItems[TARGET_SUB_COUNT] = {
-      item1,
-      item2,
-      item3,
-      item4,
-      item5,
+      STR_TARGET_COUNT,
+      STR_PREP_DELAY,
+      STR_SCREENSAVER,
+      STR_LANGUAGE,
       STR_BACK
     };
     char title[24];
@@ -236,13 +219,6 @@ static void menuUpdateDisplay()
     char valStr[16];
     snprintf(valStr, sizeof(valStr), STR_VALUE_INT_FORMAT, configuredTargetCount);
     displayUpdateValueEdit(STR_TITLE_TARGET_COUNT, STR_PARAM_TARGET_COUNT, valStr, nullptr, STR_FOOTER_EDIT);
-    break;
-  }
-
-  case MENU_STATE_STOP_MODE_EDIT:
-  {
-    const char *modeStr = (configuredRoundMode == 2) ? STR_MODE_REACTION : ((configuredRoundMode == 1) ? STR_MODE_ALL_TARGETS : STR_MODE_COMPETITION);
-    displayUpdateValueEdit(STR_TITLE_GAME_MODE, STR_PARAM_MODE, modeStr, STR_HINT_GAME_MODE, STR_FOOTER_NAV);
     break;
   }
 
@@ -490,7 +466,6 @@ bool menuTick(unsigned long currentMillis)
       displayNeedsUpdate = true;
     }
     else if (currentState == MENU_STATE_TARGET_COUNT_EDIT ||
-             currentState == MENU_STATE_STOP_MODE_EDIT ||
              currentState == MENU_STATE_PREP_DELAY_EDIT ||
              currentState == MENU_STATE_SCREENSAVER_EDIT ||
              currentState == MENU_STATE_LANGUAGE_EDIT)
@@ -556,8 +531,12 @@ bool menuTick(unsigned long currentMillis)
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         switch (mainCatIndex)
         {
-        case 0: currentState = MENU_STATE_TARGET_MENU; targetSubIndex = 0; break;
-        case 1:
+        case 0:
+          menuSetRoundMode(2);
+          menuActive = false;
+          return false;
+        case 1: currentState = MENU_STATE_TARGET_MENU; targetSubIndex = 0; break;
+        case 2:
           if (remoteControlGetState() == RemoteControlState::Paired)
           {
             remoteControlDisable();
@@ -573,10 +552,10 @@ bool menuTick(unsigned long currentMillis)
             buzzerPlay(BuzzerPattern::DoubleShort, currentMillis);
           }
           break;
-        case 2: currentState = MENU_STATE_NET_MENU; netItemIndex = 0; break;
-        case 3: currentState = MENU_STATE_TEST_MENU; testSelectIndex = 0; break;
-        case 4: currentState = MENU_STATE_INFO; break;
-        case 5:
+        case 3: currentState = MENU_STATE_NET_MENU; netItemIndex = 0; break;
+        case 4: currentState = MENU_STATE_TEST_MENU; testSelectIndex = 0; break;
+        case 5: currentState = MENU_STATE_INFO; break;
+        case 6:
           // Exit menu and persist all settings
           saveSettings();
           buzzerPlay(BuzzerPattern::Confirm, currentMillis);
@@ -607,11 +586,10 @@ bool menuTick(unsigned long currentMillis)
         switch (targetSubIndex)
         {
         case 0: currentState = MENU_STATE_TARGET_COUNT_EDIT; break;
-        case 1: currentState = MENU_STATE_STOP_MODE_EDIT; break;
-        case 2: currentState = MENU_STATE_PREP_DELAY_EDIT; break;
-        case 3: currentState = MENU_STATE_SCREENSAVER_EDIT; break;
-        case 4: currentState = MENU_STATE_LANGUAGE_EDIT; break;
-        case 5: currentState = MENU_STATE_MAIN_CAT; break;
+        case 1: currentState = MENU_STATE_PREP_DELAY_EDIT; break;
+        case 2: currentState = MENU_STATE_SCREENSAVER_EDIT; break;
+        case 3: currentState = MENU_STATE_LANGUAGE_EDIT; break;
+        case 4: currentState = MENU_STATE_MAIN_CAT; break;
         }
         displayNeedsUpdate = true;
       }
@@ -633,28 +611,6 @@ bool menuTick(unsigned long currentMillis)
       if (resetShortPress)
       {
         storageSaveTargetCount(configuredTargetCount);
-        buzzerPlay(BuzzerPattern::Confirm, currentMillis);
-        currentState = MENU_STATE_TARGET_MENU;
-        displayNeedsUpdate = true;
-      }
-      break;
-
-    case MENU_STATE_STOP_MODE_EDIT:
-      if (startPressed)
-      {
-        configuredRoundMode = (configuredRoundMode + 1) % 3;
-        buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
-        displayNeedsUpdate = true;
-      }
-      if (stopPressed)
-      {
-        configuredRoundMode = (configuredRoundMode - 1 + 3) % 3;
-        buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
-        displayNeedsUpdate = true;
-      }
-      if (resetShortPress)
-      {
-        storageSaveRoundMode(configuredRoundMode);
         buzzerPlay(BuzzerPattern::Confirm, currentMillis);
         currentState = MENU_STATE_TARGET_MENU;
         displayNeedsUpdate = true;
@@ -997,14 +953,12 @@ bool menuTick(unsigned long currentMillis)
   static int lastNetItem = -1;
   static int lastTestSelect = -1;
   static int lastTargetCount = -1;
-  static int lastRoundMode = -1;
   static int lastScreensaverTimeout = -1;
 
   if (displayNeedsUpdate || currentState != lastState ||
       (currentState == MENU_STATE_MAIN_CAT && mainCatIndex != lastMainCat) ||
       (currentState == MENU_STATE_TARGET_MENU && targetSubIndex != lastTargetSub) ||
       (currentState == MENU_STATE_TARGET_COUNT_EDIT && configuredTargetCount != lastTargetCount) ||
-      (currentState == MENU_STATE_STOP_MODE_EDIT && (configuredRoundMode != lastRoundMode)) ||
       (currentState == MENU_STATE_SCREENSAVER_EDIT && configuredScreensaverTimeout != lastScreensaverTimeout) ||
       (currentState == MENU_STATE_NET_MENU && netItemIndex != lastNetItem) ||
       (currentState == MENU_STATE_TEST_MENU && testSelectIndex != lastTestSelect))
@@ -1013,7 +967,6 @@ bool menuTick(unsigned long currentMillis)
     lastMainCat = mainCatIndex;
     lastTargetSub = targetSubIndex;
     lastTargetCount = configuredTargetCount;
-    lastRoundMode = configuredRoundMode;
     lastScreensaverTimeout = configuredScreensaverTimeout;
     lastNetItem = netItemIndex;
     lastTestSelect = testSelectIndex;

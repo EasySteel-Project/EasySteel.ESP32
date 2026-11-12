@@ -8,9 +8,9 @@
 #include "Preferences.h"
 
 extern void onSensorHitIdx(int);
-extern bool testServerConnected, testCommitAllowed;
+extern bool testServerConnected, testCommitAllowed, testBufferCanAccept;
 extern int testCommitCount, testMissCount, testPenaltyCount;
-extern int testResetEventCount;
+extern int testResetEventCount, testRoundEventCount;
 extern unsigned long testRawTime, testFinalTime;
 static Button startButton(14), stopButton(12), resetButton(13);
 static HwButtons buttons{startButton, stopButton, resetButton};
@@ -45,8 +45,10 @@ void setUp()
   startButton.init(); stopButton.init(); resetButton.init();
   testServerConnected = true;
   testCommitAllowed = true;
+  testBufferCanAccept = true;
   testCommitCount = 0;
   testResetEventCount = 0;
+  testRoundEventCount = 0;
   remoteControlInit();
   roundControllerInit(buttons);
 }
@@ -91,17 +93,100 @@ void test_competition_freezes_first_stop_and_excludes_later_hits()
   TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
 }
 
-void test_all_targets_requires_a_stop_after_consumed_intermediates()
+void test_false_start_preserves_drill_until_manual_reset()
 {
-  unsigned long began = startRun(1);
-  hit(0, began + 500);
-  for (int target = 1; target < MAX_TARGETS; target++) { hit(target, began + 500 + target * 100); }
-  tick(began + 1000);
-  TEST_ASSERT_EQUAL(RUNNING, roundControllerGetState());
-  hit(0, began + 1500);
-  tick(began + 1600);
+  roundControllerSetMatchInfo("alice", "Roundabout");
+  TEST_ASSERT_TRUE(roundControllerSetRoundMode(2));
+  click(startButton);
+  hit(1, g_mockMillis + 100);
+  tick(g_mockMillis);
+  TEST_ASSERT_EQUAL(FALSE_START, roundControllerGetState());
+  tick(g_mockMillis + 1500);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(2, roundControllerGetRoundMode());
+  TEST_ASSERT_EQUAL_STRING("alice", roundControllerGetContextId());
+  tick(g_mockMillis + 400);
+  click(startButton);
+  tick(g_mockMillis + 5000);
+  hit(3, g_mockMillis + 500);
+  tick(g_mockMillis);
   TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
-  TEST_ASSERT_EQUAL(1500, roundControllerGetElapsedMs(g_mockMillis));
+  TEST_ASSERT_EQUAL(0, roundControllerGetAutomaticMissCount());
+  TEST_ASSERT_EQUAL(0, testRoundEventCount);
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
+}
+
+void test_reaction_drill_is_local_repeats_and_returns_to_competition()
+{
+  roundControllerSetMatchInfo("alice", "Roundabout");
+  testCommitAllowed = false;
+  testBufferCanAccept = false;
+  unsigned long began = startRun(2);
+  TEST_ASSERT_FALSE(roundControllerSetRoundMode(0));
+  hit(3, began + 500); hit(0, began + 600); tick(began + 700);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_EQUAL(500, roundControllerGetElapsedMs(g_mockMillis));
+  TEST_ASSERT_EQUAL(0, testRoundEventCount);
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  click(startButton);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(2, roundControllerGetRoundMode());
+  tick(g_mockMillis + 5000);
+  hit(1, g_mockMillis + 500); tick(g_mockMillis);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
+  TEST_ASSERT_EQUAL_STRING("alice", roundControllerGetContextId());
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  testCommitAllowed = true;
+  testBufferCanAccept = true;
+  tick(g_mockMillis + 400);
+  began = startRun(); hit(0, began + 1000); tick(began + 1000);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(1, testCommitCount);
+}
+
+void test_offline_drill_timeout_and_discard_never_submit()
+{
+  testServerConnected = false;
+  roundControllerSetMatchInfo("alice", "Roundabout");
+  unsigned long began = startRun(2);
+  tick(began + 30000);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, roundControllerGetAutomaticMissCount());
+  click(resetButton);
+  TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  tick(g_mockMillis + 400);
+  began = startRun(2); hit(4, began + 500); tick(began + 500);
+  edge(resetButton, true); tick(g_mockMillis + 1100); edge(resetButton, false);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+}
+
+void test_standalone_competition_after_boot_does_not_queue_results()
+{
+  testServerConnected = false;
+  unsigned long began = startRun();
+  hit(0, began + 1000); tick(began + 1000);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  TEST_ASSERT_FALSE(roundResultIsPending());
+}
+
+void test_drill_entry_is_first_menu_action_and_reset_exits_standby()
+{
+  TEST_ASSERT_FALSE(roundControllerSetRoundMode(1));
+  edge(stopButton, true); edge(resetButton, true); tick(g_mockMillis + 1600);
+  edge(stopButton, false); edge(resetButton, false);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(2, roundControllerGetRoundMode());
+  tick(g_mockMillis + 400); click(resetButton);
+  TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
 }
 
 void test_unconfirmed_result_survives_inactivity_and_failed_commit()
@@ -162,7 +247,7 @@ void test_settings_survive_boot_and_menu_exit_without_edits()
   storageSaveScreensaverTimeout(15);
   storageSavePreparationDelay(10);
   roundControllerInit(buttons);
-  TEST_ASSERT_EQUAL(2, roundControllerGetRoundMode());
+  TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
   TEST_ASSERT_EQUAL(15, menuGetScreensaverTimeout());
   TEST_ASSERT_EQUAL(10, roundControllerGetPreparationDelay());
   // Hold the real entry chord, then release it before exiting the main menu.
@@ -175,7 +260,7 @@ void test_settings_survive_boot_and_menu_exit_without_edits()
   TEST_ASSERT_EQUAL(2, storageLoadRoundMode());
   TEST_ASSERT_EQUAL(15, storageLoadScreensaverTimeout());
   roundControllerInit(buttons);
-  TEST_ASSERT_EQUAL(2, roundControllerGetRoundMode());
+  TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
   TEST_ASSERT_EQUAL(15, roundControllerGetScreensaverTimeout());
 }
 
@@ -189,9 +274,9 @@ void test_physical_long_reset_discards_without_submission()
   TEST_ASSERT_EQUAL(0, testCommitCount);
 }
 
-void test_all_targets_manual_stop_cannot_remove_automatic_misses()
+void test_competition_manual_stop_cannot_remove_automatic_misses()
 {
-  startRun(1);
+  startRun();
   click(stopButton);
   tick(g_mockMillis + 400);
   edge(stopButton, true); tick(g_mockMillis + 1100); edge(stopButton, false);
@@ -241,9 +326,13 @@ int main()
   RUN_TEST(test_context_changes_only_in_standby_and_preserves_pending_result);
   RUN_TEST(test_standby_reset_reports_idle_without_changing_context_or_submitting);
   RUN_TEST(test_physical_long_reset_discards_without_submission);
-  RUN_TEST(test_all_targets_manual_stop_cannot_remove_automatic_misses);
+  RUN_TEST(test_competition_manual_stop_cannot_remove_automatic_misses);
   RUN_TEST(test_competition_freezes_first_stop_and_excludes_later_hits);
-  RUN_TEST(test_all_targets_requires_a_stop_after_consumed_intermediates);
+  RUN_TEST(test_false_start_preserves_drill_until_manual_reset);
+  RUN_TEST(test_reaction_drill_is_local_repeats_and_returns_to_competition);
+  RUN_TEST(test_drill_entry_is_first_menu_action_and_reset_exits_standby);
+  RUN_TEST(test_offline_drill_timeout_and_discard_never_submit);
+  RUN_TEST(test_standalone_competition_after_boot_does_not_queue_results);
   RUN_TEST(test_unconfirmed_result_survives_inactivity_and_failed_commit);
   RUN_TEST(test_late_hits_cannot_create_unconfirmable_raw_time);
   RUN_TEST(test_training_penalty_correction_preserves_id_and_updates_score);

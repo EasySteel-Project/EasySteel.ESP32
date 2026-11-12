@@ -20,10 +20,7 @@ int menuGetTargetCount();
 /// Set the target count (used during initialization from storage).
 void menuSetTargetCount(int count);
 
-/// Get whether all targets must be hit to stop the clock (false = Wettkampf/Strict, true = Alle Ziele/Training).
-bool menuGetRequireAllTargets();
-
-/// Get the active round mode: 0=Wettkampf, 1=Alle Ziele, 2=Reaktions-Drill.
+/// Get the active round mode: 0=Competition, 2=local Reaction Drill (1 is retired).
 int menuGetRoundMode();
 
 /// Set the active round mode.

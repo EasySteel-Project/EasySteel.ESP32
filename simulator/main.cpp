@@ -112,7 +112,7 @@ void help()
     "  hit 0..4               Sensor hit (0 = Stop plate)\n"
     "  confirm / discard      Confirm finished result / hold Reset to discard\n"
     "  penalty                Short Stop press in finished state\n"
-    "  mode 0..2              Competition / All Targets / Reaction Drill (idle only)\n"
+    "  drill                  Enter local Reaction Drill (idle only); Reset exits\n"
     "  targets 1..5 / prep 0..30   Round settings (idle only)\n"
     "  offline / online       Disconnect / enable automatic reconnect\n"
     "  status / help / quit\n"
@@ -308,6 +308,11 @@ int run(int argc, char** argv)
           else if (command == "start") { press(BTN_START_PIN); }
           else if (command == "stop") { press(BTN_STOP_PIN); }
           else if (command == "reset") { press(BTN_RESET_PIN); }
+          else if (command == "drill")
+          {
+            if (held.pin >= 0 || !roundControllerSetRoundMode(2))
+            { throw std::runtime_error("Reaction Drill requires Standby"); }
+          }
           else if (command == "confirm" || command == "discard" || command == "penalty")
           {
             if (roundControllerGetState() != FINISHED) { throw std::runtime_error("Requires a finished round"); }
@@ -329,7 +334,7 @@ int run(int argc, char** argv)
             if (consumed != argument.size()) { throw std::runtime_error("Invalid integer"); }
             if (command == "hit")
             {
-              if (value < 0 || value >= roundControllerGetTargetCount()) { throw std::runtime_error("Target out of range"); }
+              if (value < 0 || value >= (roundControllerGetRoundMode() == 2 ? MAX_TARGETS : roundControllerGetTargetCount())) { throw std::runtime_error("Target out of range"); }
               onSensorHitIdx(value);
             }
             else if (command == "wait")
@@ -341,7 +346,7 @@ int run(int argc, char** argv)
             else
             {
               if (roundControllerGetState() != STANDBY || held.pin >= 0) { throw std::runtime_error("Settings require Standby"); }
-              if (command == "mode" && !roundControllerSetRoundMode(value)) { throw std::runtime_error("mode must be 0..2"); }
+              if (command == "mode" && !roundControllerSetRoundMode(value)) { throw std::runtime_error("mode must be 0 or 2; All Targets was removed"); }
               if (command == "prep" && !roundControllerSetPreparationDelay(value)) { throw std::runtime_error("prep must be 0..30"); }
               if (command == "targets")
               {

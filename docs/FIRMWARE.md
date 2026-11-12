@@ -92,19 +92,25 @@ The result remains strictly on the device for inspection by the Range Officer:
 - Red long: Reset penalties to the automatically evaluated miss count.
 - Black short: Commit and confirm the result, emitting exactly one `end` protocol event.
 - Black long: Discard the result without scoring and emit a `reset` event.
-- In Reaction Drill mode, Green confirms the previous result and immediately arms the next attempt.
+- In local Reaction Drill, Green starts the next attempt; Reset exits to Competition. No round telemetry, phone training result or official result is published or queued.
 
 The displayed result time (including penalties) is capped at 30.0 seconds. An unconfirmed result remains visible in `FINISHED` until physical confirmation or discard; the screensaver only applies in `STANDBY`.
 
-For a round started while a Solo Training phone is paired, the ESP32 publishes a stable volatile training result ID with raw/final time, mode, misses, hit mask, and chronological splits. The phone stores one entry per ID in LocalStorage. Physical penalty corrections update that entry in place, preserving its original timestamp and selected stage. An explicitly deleted entry is not restored by polling. Mobile Start begins the next run, and mobile Reset returns to `STANDBY`; neither action submits the pending result to the official result outbox.
+For a Competition round started while a Solo Training phone is paired, the ESP32 publishes a stable volatile training result ID with raw/final time, mode, misses, hit mask, and chronological splits. The phone stores one entry per ID in LocalStorage. Physical penalty corrections update that entry in place, preserving its original timestamp and selected stage. An explicitly deleted entry is not restored by polling. Mobile Start begins the next run, and mobile Reset returns to `STANDBY`; neither action submits the pending result to the official result outbox.
 
-## 4. Round Modes
+## 4. Competition and local Reaction Drill
+
+Competition is the startup default, regardless of previously saved mode settings.
+There is no mode selector. The first main-menu action enters Reaction Drill from
+Standby; Reset returns to Competition. All Targets has been removed.
+Mode values remain 0 and 2 internally; value 1 is rejected.
+Connection status, heartbeat and delivery of previously confirmed Competition
+results remain active during a drill. The match context is preserved.
 
 | Mode | Completion Condition | Scoring Rules |
 |---|---|---|
 | Competition (*Wettkampf*) | First hit on Stop Plate or manual stop | Missing configured intermediate targets are scored as misses (+3.0s each) |
-| All Targets (*Alle Ziele*) | All intermediate targets hit and Stop Plate hit last | No automated miss penalty since all targets are required to stop the timer |
-| Reaction Drill (*Reaktions-Drill*) | First hit on any connected sensor | Reaction time to first hit, zero misses |
+| Reaction Drill | First hit on any connected sensor | Reaction time to first hit, zero misses |
 
 Sensor index `0` is always the Stop Plate. With a target count of `5`, indices `1` through `4` are intermediate plates. Hits on unconfigured targets are ignored outside Reaction Drill mode. The controller scores only chronologically consumed hits up to the first valid finishing hit, excluding queued later hits. Hits after the 30-second limit are excluded; raw and final times remain bounded.
 
@@ -170,12 +176,12 @@ Basic authentication is intended for a trusted range network. Signed binaries ar
 | `wifi` | `ssid`, `pass` | Wi-Fi network credentials |
 | `device` | `name`, `serverIp`, `port` | Device name and desktop TCP endpoint |
 | `easysteel` | `targets` | Configured target plate count |
-| `easysteel` | `require_all` | Compatibility setting for All Targets mode |
-| `easysteel` | `game_mode` | Persistent legacy key for active round mode |
+| `easysteel` | `require_all` | Legacy setting; no longer used by the controller |
+| `easysteel` | `game_mode` | Legacy key; ignored at startup and no longer written by the controller |
 | `security` | `password` | Persistent randomly generated device password |
 | `easysteel` | `screensaver` | Standby OLED timeout in minutes |
 
-The key `game_mode` is deliberately retained to preserve stored settings across firmware updates.
+The legacy `game_mode` key may remain in NVS, but Competition is always selected at startup.
 
 Holding the Reset button for 2.0 seconds during boot clears Wi-Fi credentials only; device settings and target configurations are preserved.
 
@@ -207,7 +213,7 @@ pio check -e esp32dev --skip-packages
 
 The JavaScript history tests require Node.js 18 or later.
 
-The controller integration suite uses the real controller, menu, button, sensor, scoring, and storage code with fake network/display boundaries. It covers queued hits beyond the stop plate, All Targets ordering, result retention and physical discard, failed confirmation, penalty correction, time limits, and boot/menu persistence.
+The controller integration suite uses the real controller, menu, button, sensor, scoring, and storage code with fake network/display boundaries. It covers queued hits beyond the stop plate, local drill entry/repetition/exit without result submission, result retention and physical discard, failed confirmation, penalty correction, time limits, and boot/menu persistence.
 
 Native test suites verify button debouncing, sensor ISR queueing, chronological ordering, round state transitions, miss calculations, single-consumption results, persistent storage, protocol serialization, live queues, and the result outbox.
 

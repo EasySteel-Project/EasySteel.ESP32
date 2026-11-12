@@ -306,10 +306,8 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       </div>
     </div>
 
-    <!-- Mode Selector -->
+    <!-- Local Reaction Drill entry; Reset returns to Competition -->
     <div class="mode-bar">
-      <button class="mode-btn active" id="mode-0" onclick="setMode(0)">%TRAINING_MODE_COMPETITION%</button>
-      <button class="mode-btn" id="mode-1" onclick="setMode(1)">%TRAINING_MODE_ALL_TARGETS%</button>
       <button class="mode-btn" id="mode-2" onclick="setMode(2)">%TRAINING_MODE_DRILL%</button>
     </div>
 
