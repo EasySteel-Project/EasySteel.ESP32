@@ -748,7 +748,7 @@ void roundControllerTick(unsigned long currentMillis)
         inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
         return;
       }
-      if (currentState != DELAY && currentState != RUNNING)
+      if (currentState != STANDBY && currentState != DELAY && currentState != RUNNING)
       {
         return;
       }

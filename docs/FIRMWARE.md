@@ -102,7 +102,8 @@ For a Competition round started while a Solo Training phone is paired, the ESP32
 
 Competition is the startup default, regardless of previously saved mode settings.
 There is no mode selector. The first main-menu action enters Reaction Drill from
-Standby; Reset returns to Competition. All Targets has been removed.
+Standby; Reset returns to Competition, including from the paired phone while the
+drill is idle. All Targets has been removed.
 Mode values remain 0 and 2 internally; value 1 is rejected.
 Connection status, heartbeat and delivery of previously confirmed Competition
 results remain active during a drill. The match context is preserved.

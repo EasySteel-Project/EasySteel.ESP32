@@ -1064,7 +1064,8 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
           const canControl = data.isController === true && !actionPending;
           startBtn.disabled = !canControl || (data.state !== 'STANDBY' && data.state !== 'FINISHED');
           stopBtn.disabled = !canControl || (data.state !== 'DELAY' && data.state !== 'RUNNING');
-          resetBtn.disabled = !canControl || (data.state !== 'DELAY' && data.state !== 'RUNNING' && data.state !== 'FINISHED');
+          resetBtn.disabled = !canControl || !(data.state === 'STANDBY' && data.mode === 2 ||
+            data.state === 'DELAY' || data.state === 'RUNNING' || data.state === 'FINISHED');
           modeBtns.forEach(b => b.disabled = !canControl || data.state !== 'STANDBY');
           const prepSelect = document.getElementById('prep-delay-select');
           if (prepSelect && !prepSelect.matches(':focus')) {

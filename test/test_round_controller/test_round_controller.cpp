@@ -189,6 +189,25 @@ void test_drill_entry_is_first_menu_action_and_reset_exits_standby()
   TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
 }
 
+void test_paired_phone_can_exit_idle_drill_without_starting_a_round()
+{
+  testServerConnected = false;
+  roundControllerSetMatchInfo("alice", "Roundabout");
+  TEST_ASSERT_TRUE(remoteControlBeginPairing(g_mockMillis));
+  char token[REMOTE_SESSION_TOKEN_LENGTH + 1];
+  TEST_ASSERT_EQUAL(RemotePairResult::Success,
+    remoteControlPair(remoteControlGetPairingPin(), g_mockMillis, token, sizeof(token)));
+  TEST_ASSERT_TRUE(roundControllerSetRoundMode(2));
+  TEST_ASSERT_TRUE(remoteControlQueueCommand(RemoteControlAction::Reset, 0,
+    g_mockMillis, STANDBY, roundControllerGetCountdownId()));
+  tick(g_mockMillis + 1);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
+  TEST_ASSERT_EQUAL_STRING("alice", roundControllerGetContextId());
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  TEST_ASSERT_FALSE(roundResultIsPending());
+}
+
 void test_unconfirmed_result_survives_inactivity_and_failed_commit()
 {
   unsigned long began = startRun();
@@ -331,6 +350,7 @@ int main()
   RUN_TEST(test_false_start_preserves_drill_until_manual_reset);
   RUN_TEST(test_reaction_drill_is_local_repeats_and_returns_to_competition);
   RUN_TEST(test_drill_entry_is_first_menu_action_and_reset_exits_standby);
+  RUN_TEST(test_paired_phone_can_exit_idle_drill_without_starting_a_round);
   RUN_TEST(test_offline_drill_timeout_and_discard_never_submit);
   RUN_TEST(test_standalone_competition_after_boot_does_not_queue_results);
   RUN_TEST(test_unconfirmed_result_survives_inactivity_and_failed_commit);

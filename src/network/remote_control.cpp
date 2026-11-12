@@ -186,7 +186,7 @@ bool remoteControlActionAllowed(RemoteControlAction action, State state, int val
     case RemoteControlAction::Stop:
       return state == DELAY || state == RUNNING;
     case RemoteControlAction::Reset:
-      return state == DELAY || state == RUNNING || state == FINISHED;
+      return state == STANDBY || state == DELAY || state == RUNNING || state == FINISHED;
     case RemoteControlAction::SetMode:
       return state == STANDBY && (value == 0 || value == 2);
     case RemoteControlAction::SetPrepDelay:

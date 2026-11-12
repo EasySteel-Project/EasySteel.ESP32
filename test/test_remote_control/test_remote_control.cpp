@@ -125,7 +125,8 @@ void test_action_policy_matches_solo_training_controls(void)
   TEST_ASSERT_TRUE(remoteControlActionAllowed(RemoteControlAction::Reset, DELAY));
   TEST_ASSERT_TRUE(remoteControlActionAllowed(RemoteControlAction::Reset, RUNNING));
   TEST_ASSERT_TRUE(remoteControlActionAllowed(RemoteControlAction::Reset, FINISHED));
-  TEST_ASSERT_FALSE(remoteControlActionAllowed(RemoteControlAction::Reset, STANDBY));
+  TEST_ASSERT_TRUE(remoteControlActionAllowed(RemoteControlAction::Reset, STANDBY));
+  TEST_ASSERT_FALSE(remoteControlActionAllowed(RemoteControlAction::Reset, MENU));
 
   TEST_ASSERT_TRUE(remoteControlActionAllowed(RemoteControlAction::SetMode, STANDBY, 0));
   TEST_ASSERT_TRUE(remoteControlActionAllowed(RemoteControlAction::SetMode, STANDBY, 2));
