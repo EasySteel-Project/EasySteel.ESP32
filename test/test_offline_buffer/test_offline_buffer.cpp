@@ -17,6 +17,21 @@ void setUp(void)
 
 void tearDown(void) {}
 
+void test_failed_clear_preserves_queue_until_durable_clear(void)
+{
+    TEST_ASSERT_TRUE(offlineBufferPush("retained", "context", 1000, 1000, 0, 0, 5));
+    mockNvs().failCommit = true;
+    TEST_ASSERT_FALSE(offlineBufferClear());
+    TEST_ASSERT_EQUAL_UINT32(1, offlineBufferGetCount());
+    TEST_ASSERT_TRUE(offlineBufferHasStorageError());
+    mockNvs().failCommit = false;
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    TEST_ASSERT_EQUAL_UINT32(1, offlineBufferGetCount());
+    TEST_ASSERT_TRUE(offlineBufferClear());
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    TEST_ASSERT_EQUAL_UINT32(0, offlineBufferGetCount());
+}
+
 static bool pushRun(
     const char *runId,
     unsigned long rawTimeMs,
@@ -530,5 +545,6 @@ int main(int argc, char **argv)
     RUN_TEST(test_read_and_open_failures_do_not_create_an_empty_outbox);
     RUN_TEST(test_ring_wrap_restores_fifo_order);
     RUN_TEST(test_buffer_clear_empties_and_persists_empty_snapshot);
+    RUN_TEST(test_failed_clear_preserves_queue_until_durable_clear);
     return UNITY_END();
 }

@@ -151,6 +151,13 @@ void test_outbox_messages_fit_the_display(void) {
     for (Language language : languages) {
         i18nSetLanguage(language);
         const DisplayStrings& d = i18n();
+        TEST_ASSERT_TRUE(strlen(d.editCancel) <= 21);
+        TEST_ASSERT_TRUE(strlen(d.footerEdit) <= 21);
+        TEST_ASSERT_TRUE(strlen(d.discardTitle) <= 21);
+        TEST_ASSERT_TRUE(strlen(d.discardHold) <= 20);
+        TEST_ASSERT_TRUE(strlen(d.discardCancel) <= 20);
+        TEST_ASSERT_TRUE(strlen(d.maintenanceOpen) <= 21);
+        TEST_ASSERT_TRUE(strlen(d.catMaintenance) <= 21);
         TEST_ASSERT_TRUE(strlen(d.outboxFull) <= 21);
         TEST_ASSERT_TRUE(strlen(d.outboxStorageError) <= 21);
         TEST_ASSERT_TRUE(strlen(d.outboxBlocked) <= 20);

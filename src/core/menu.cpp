@@ -32,6 +32,7 @@ enum MenuState
   MENU_STATE_TEST_MENU,
   MENU_STATE_TEST_SENSORS,
   MENU_STATE_TEST_LEDS_BUZZER,
+  MENU_STATE_MAINTENANCE,
   MENU_STATE_OUTBOX_CLEAR_CONFIRM,
   MENU_STATE_INFO
 };
@@ -40,16 +41,17 @@ static bool menuActive = false;
 static MenuState currentState = MENU_STATE_MAIN_CAT;
 
 // Selection indices
-static int mainCatIndex = 0;       // 0..6
+static int mainCatIndex = 0;       // 0..7
 static int targetSubIndex = 0;     // 0..4
 static int netItemIndex = 0;       // 0..12
-static int testSelectIndex = 0;    // 0..3
+static int testSelectIndex = 0;    // 0..2
 
 static int configuredTargetCount = MAX_TARGETS;
 static int configuredRoundMode = 0;
 static int configuredPreparationDelay = 0;
 static int configuredScreensaverTimeout = 5;
 static Language configuredLanguage = Language::DE;
+static int editOriginalValue = 0;
 
 
 // Test execution variables
@@ -61,10 +63,10 @@ static unsigned long resetPressStartTime = 0;
 static bool resetWasHeldLong = false;
 
 static constexpr unsigned long HOLD_LONG_PRESS_MS = 1000;
-static constexpr int MAIN_CAT_COUNT = 7;
+static constexpr int MAIN_CAT_COUNT = 8;
 static constexpr int TARGET_SUB_COUNT = 5;
 static constexpr int NET_ITEM_COUNT = 13;
-static constexpr int TEST_SELECT_COUNT = 4;
+static constexpr int TEST_SELECT_COUNT = 3;
 
 // Keep scheduled tones progressing during the existing idle-menu message pause.
 static void waitForMenuFeedback(unsigned long durationMs)
@@ -190,6 +192,7 @@ static void menuUpdateDisplay()
       STR_CAT_PHONE_TRAINING,
       STR_CAT_NETWORK,
       STR_CAT_TEST,
+      STR_CAT_MAINTENANCE,
       STR_CAT_INFO,
       STR_CAT_EXIT
     };
@@ -218,7 +221,7 @@ static void menuUpdateDisplay()
   {
     char valStr[16];
     snprintf(valStr, sizeof(valStr), STR_VALUE_INT_FORMAT, configuredTargetCount);
-    displayUpdateValueEdit(STR_TITLE_TARGET_COUNT, STR_PARAM_TARGET_COUNT, valStr, nullptr, STR_FOOTER_EDIT);
+    displayUpdateValueEdit(STR_TITLE_TARGET_COUNT, STR_PARAM_TARGET_COUNT, valStr, STR_EDIT_CANCEL, STR_FOOTER_EDIT);
     break;
   }
 
@@ -233,7 +236,7 @@ static void menuUpdateDisplay()
     {
       snprintf(valStr, sizeof(valStr), STR_VALUE_SECONDS_FORMAT, configuredPreparationDelay);
     }
-    displayUpdateValueEdit(STR_TITLE_PREP_DELAY, STR_PARAM_PREP_DELAY, valStr, STR_HINT_PREP_DELAY, STR_FOOTER_NAV);
+    displayUpdateValueEdit(STR_TITLE_PREP_DELAY, STR_PARAM_PREP_DELAY, valStr, STR_EDIT_CANCEL, STR_FOOTER_EDIT);
     break;
   }
 
@@ -248,7 +251,7 @@ static void menuUpdateDisplay()
     {
       snprintf(valStr, sizeof(valStr), STR_VALUE_MINUTES_FORMAT, configuredScreensaverTimeout);
     }
-    displayUpdateValueEdit(STR_TITLE_SCREENSAVER, STR_PARAM_SCREENSAVER, valStr, STR_HINT_SCREENSAVER, STR_FOOTER_NAV);
+    displayUpdateValueEdit(STR_TITLE_SCREENSAVER, STR_PARAM_SCREENSAVER, valStr, STR_EDIT_CANCEL, STR_FOOTER_EDIT);
     break;
   }
 
@@ -257,7 +260,7 @@ static void menuUpdateDisplay()
     const char *langStr = (configuredLanguage == Language::EN) ? STR_LANG_EN : STR_LANG_DE;
     char valStr[16];
     snprintf(valStr, sizeof(valStr), STR_VALUE_TEXT_FORMAT, langStr);
-    displayUpdateValueEdit(STR_TITLE_LANGUAGE, STR_PARAM_LANGUAGE, valStr, "DE / EN", STR_FOOTER_NAV);
+    displayUpdateValueEdit(STR_TITLE_LANGUAGE, STR_PARAM_LANGUAGE, valStr, STR_EDIT_CANCEL, STR_FOOTER_EDIT);
     break;
   }
 
@@ -358,6 +361,10 @@ static void menuUpdateDisplay()
     displayUpdateConfirmation(STR_CONFIRM_WIFI_TITLE, STR_CONFIRM_WIFI_LINE1, STR_CONFIRM_WIFI_LINE2, STR_FOOTER_CONFIRM);
     break;
 
+  case MENU_STATE_MAINTENANCE:
+    displayUpdateConfirmation(STR_CAT_MAINTENANCE, STR_TEST_CLEAR_OUTBOX, STR_EDIT_CANCEL, STR_MAINTENANCE_OPEN);
+    break;
+
   case MENU_STATE_OUTBOX_CLEAR_CONFIRM:
   {
     char line1[24];
@@ -373,13 +380,9 @@ static void menuUpdateDisplay()
     snprintf(test1, sizeof(test1), "1. %s", STR_TEST_SENSORS);
     char test2[24];
     snprintf(test2, sizeof(test2), "2. %s", STR_TEST_LEDS_BUZZER);
-    char test3[24];
-    snprintf(test3, sizeof(test3), "3. %s (%u)", STR_TEST_CLEAR_OUTBOX,
-             static_cast<unsigned int>(offlineBufferGetCount()));
     const char *testItems[TEST_SELECT_COUNT] = {
       test1,
       test2,
-      test3,
       STR_BACK
     };
     char title[24];
@@ -470,6 +473,15 @@ bool menuTick(unsigned long currentMillis)
              currentState == MENU_STATE_SCREENSAVER_EDIT ||
              currentState == MENU_STATE_LANGUAGE_EDIT)
     {
+      // Restore the value captured on entry, including the language preview.
+      switch (currentState)
+      {
+      case MENU_STATE_TARGET_COUNT_EDIT: configuredTargetCount = editOriginalValue; break;
+      case MENU_STATE_PREP_DELAY_EDIT: configuredPreparationDelay = editOriginalValue; break;
+      case MENU_STATE_SCREENSAVER_EDIT: configuredScreensaverTimeout = editOriginalValue; break;
+      case MENU_STATE_LANGUAGE_EDIT: menuSetLanguage(static_cast<Language>(editOriginalValue)); break;
+      default: break;
+      }
       currentState = MENU_STATE_TARGET_MENU;
       displayNeedsUpdate = true;
     }
@@ -482,7 +494,7 @@ bool menuTick(unsigned long currentMillis)
     else if (currentState == MENU_STATE_TARGET_MENU ||
              currentState == MENU_STATE_NET_MENU ||
              currentState == MENU_STATE_TEST_MENU ||
-             currentState == MENU_STATE_INFO)
+             currentState == MENU_STATE_INFO || currentState == MENU_STATE_MAINTENANCE)
     {
       currentState = MENU_STATE_MAIN_CAT;
       displayNeedsUpdate = true;
@@ -494,7 +506,7 @@ bool menuTick(unsigned long currentMillis)
     }
     else if (currentState == MENU_STATE_OUTBOX_CLEAR_CONFIRM)
     {
-      currentState = MENU_STATE_TEST_MENU;
+      currentState = MENU_STATE_MAINTENANCE;
       displayNeedsUpdate = true;
     }
     else if (currentState == MENU_STATE_MAIN_CAT)
@@ -554,8 +566,9 @@ bool menuTick(unsigned long currentMillis)
           break;
         case 3: currentState = MENU_STATE_NET_MENU; netItemIndex = 0; break;
         case 4: currentState = MENU_STATE_TEST_MENU; testSelectIndex = 0; break;
-        case 5: currentState = MENU_STATE_INFO; break;
-        case 6:
+        case 5: currentState = MENU_STATE_MAINTENANCE; break;
+        case 6: currentState = MENU_STATE_INFO; break;
+        case 7:
           // Exit menu and persist all settings
           saveSettings();
           buzzerPlay(BuzzerPattern::Confirm, currentMillis);
@@ -585,10 +598,10 @@ bool menuTick(unsigned long currentMillis)
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         switch (targetSubIndex)
         {
-        case 0: currentState = MENU_STATE_TARGET_COUNT_EDIT; break;
-        case 1: currentState = MENU_STATE_PREP_DELAY_EDIT; break;
-        case 2: currentState = MENU_STATE_SCREENSAVER_EDIT; break;
-        case 3: currentState = MENU_STATE_LANGUAGE_EDIT; break;
+        case 0: editOriginalValue = configuredTargetCount; currentState = MENU_STATE_TARGET_COUNT_EDIT; break;
+        case 1: editOriginalValue = configuredPreparationDelay; currentState = MENU_STATE_PREP_DELAY_EDIT; break;
+        case 2: editOriginalValue = configuredScreensaverTimeout; currentState = MENU_STATE_SCREENSAVER_EDIT; break;
+        case 3: editOriginalValue = static_cast<int>(configuredLanguage); currentState = MENU_STATE_LANGUAGE_EDIT; break;
         case 4: currentState = MENU_STATE_MAIN_CAT; break;
         }
         displayNeedsUpdate = true;
@@ -851,11 +864,7 @@ bool menuTick(unsigned long currentMillis)
           ledsReset();
           break;
 
-        case 2: // Puffer leeren
-          currentState = MENU_STATE_OUTBOX_CLEAR_CONFIRM;
-          break;
-
-        case 3: // Zurueck
+        case 2: // Back
           currentState = MENU_STATE_MAIN_CAT;
           break;
         }
@@ -863,19 +872,31 @@ bool menuTick(unsigned long currentMillis)
       }
       break;
 
+    case MENU_STATE_MAINTENANCE:
+      if (resetShortPress)
+      {
+        currentState = MENU_STATE_OUTBOX_CLEAR_CONFIRM;
+        displayNeedsUpdate = true;
+      }
+      break;
+
     case MENU_STATE_OUTBOX_CLEAR_CONFIRM:
       if (startPressed) // JA
       {
-        offlineBufferClear();
+        if (!offlineBufferClear())
+        {
+          displayUpdateConfirmation(STR_OUTBOX_STORAGE_ERROR, STR_OUTBOX_SERVICE, STR_OUTBOX_BLOCKED, STR_EDIT_CANCEL);
+          break;
+        }
         roundControllerClearMatchSession();
         buzzerPlay(BuzzerPattern::Confirm, currentMillis);
-        currentState = MENU_STATE_TEST_MENU;
+        currentState = MENU_STATE_MAINTENANCE;
         displayNeedsUpdate = true;
       }
       if (stopPressed || resetShortPress) // NEIN
       {
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
-        currentState = MENU_STATE_TEST_MENU;
+        currentState = MENU_STATE_MAINTENANCE;
         displayNeedsUpdate = true;
       }
       break;

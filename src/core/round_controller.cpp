@@ -63,6 +63,7 @@ static unsigned long stopPressTime = 0;
 static bool stopLongHandled = false;
 
 static bool resetHoldActive = false;
+static bool resetDiscardShown = false;
 static unsigned long resetPressTime = 0;
 static bool resetLongHandled = false;
 
@@ -998,13 +999,19 @@ void roundControllerTick(unsigned long currentMillis)
     if (resetPressed)
     {
       resetHoldActive = true;
+      resetDiscardShown = false;
       resetPressTime = currentMillis;
       resetLongHandled = false;
     }
 
     if (resetHoldActive && btnReset->isDown() && !resetLongHandled)
     {
-      if (currentMillis - resetPressTime >= 1000)
+      if (menuGetRoundMode() != 2 && !resetDiscardShown && currentMillis - resetPressTime >= 500)
+      {
+        resetDiscardShown = true;
+        displayUpdateConfirmation(STR_DISCARD_TITLE, STR_DISCARD_HOLD, STR_DISCARD_CANCEL, "");
+      }
+      if (currentMillis - resetPressTime >= 1500)
       {
         resetLongHandled = true;
         resetHoldActive = false;
@@ -1020,6 +1027,12 @@ void roundControllerTick(unsigned long currentMillis)
     if (btnReset->wasReleased() && !resetLongHandled && resetHoldActive)
     {
       resetHoldActive = false;
+      // Releasing after the discard warning cancels the gesture, never confirms.
+      if (menuGetRoundMode() != 2 && currentMillis - resetPressTime >= 500)
+      {
+        updateFinishedDisplay();
+        return;
+      }
       if (!submitFinishedResult())
       {
         inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
@@ -1032,6 +1045,11 @@ void roundControllerTick(unsigned long currentMillis)
       Serial.println(penaltyCount);
       resetToStandby();
       inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
+      return;
+    }
+
+    if (resetHoldActive)
+    {
       return;
     }
 

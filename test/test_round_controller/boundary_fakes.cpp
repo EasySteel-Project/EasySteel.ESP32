@@ -14,7 +14,11 @@ void displayUpdateReaction(const char *timeStr, int hitTarget) {}
 void displayShowStartupAnimation() {}
 void displayUpdateMenuList(const char *headerTitle, const char *const *items, int itemCount, int selectedIndex, const char *footer) {}
 void displayUpdateValueEdit(const char *categoryTitle, const char *paramName, const char *valueStr, const char *hint, const char *footer) {}
-void displayUpdateConfirmation(const char *title, const char *line1, const char *line2, const char *footer) {}
+char testConfirmationTitle[64] = {};
+void displayUpdateConfirmation(const char *title, const char *line1, const char *line2, const char *footer)
+{
+  strncpy(testConfirmationTitle, title ? title : "", sizeof(testConfirmationTitle) - 1);
+}
 void displayUpdateSensorMatrix(const bool hitTargets[5], int lastHitIndex) {}
 void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceName, const char *ip, const char *mac, unsigned long uptimeSec) {}
 void displayScreensaverTick(unsigned long currentMillis, const char *deviceName, bool isConnected) {}
@@ -58,4 +62,4 @@ void networkResetCredentials() {}
 bool offlineBufferCanAccept() { return testBufferCanAccept; }
 bool offlineBufferHasStorageError() { return !testCommitAllowed; }
 size_t offlineBufferGetCount() { return 0; }
-bool offlineBufferClear() { return true; }
+bool offlineBufferClear() { return testCommitAllowed; }

@@ -42,6 +42,11 @@ struct DisplayStrings
   const char *outboxKeepPower;
   const char *outboxConnect;
   const char *outboxService;
+  const char *editCancel;
+  const char *discardTitle;
+  const char *discardHold;
+  const char *discardCancel;
+  const char *maintenanceOpen;
 
   // --- Target & Split Formatting ---
   const char *stopPlate;
@@ -95,6 +100,7 @@ struct DisplayStrings
   const char *catPhoneTraining;
   const char *catNetwork;
   const char *catTest;
+  const char *catMaintenance;
   const char *catInfo;
   const char *catExit;
 

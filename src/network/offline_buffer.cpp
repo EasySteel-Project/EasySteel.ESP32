@@ -386,10 +386,15 @@ size_t offlineBufferGetCount()
 
 bool offlineBufferClear()
 {
+  // Preserve the in-memory queue unless the empty snapshot is durable.
+  if (!persistSnapshot(nullptr, backupCount))
+  {
+    return false;
+  }
   backupHead = 0;
   backupTail = 0;
   backupCount = 0;
   storageError = false;
   memset(backupBuffer, 0, sizeof(backupBuffer));
-  return persistSnapshot();
+  return true;
 }

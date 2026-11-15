@@ -90,8 +90,8 @@ The result remains strictly on the device for inspection by the Range Officer:
 - Green long: Return to overall time view.
 - Red short: Increment penalties (+3.0s per miss/penalty); rolls over back to minimum miss count after 10.
 - Red long: Reset penalties to the automatically evaluated miss count.
-- Black short: Commit and confirm the result, emitting exactly one `end` protocol event.
-- Black long: Discard the result without scoring and emit a `reset` event.
+- Black tap (release before 500 ms): Commit and confirm the result, emitting exactly one `end` protocol event. This also applies in the split view.
+- Black hold: At 500 ms, show a discard warning. Releasing before 1500 ms cancels the gesture and keeps the pending result; it never confirms it. Holding for 1500 ms discards the result without scoring and emits a `reset` event. Other result controls are ignored while Reset is held.
 - In local Reaction Drill, Green starts the next attempt; Reset exits to Competition. No round telemetry, phone training result or official result is published or queued.
 
 The displayed result time (including penalties) is capped at 30.0 seconds. An unconfirmed result remains visible in `FINISHED` until physical confirmation or discard; the screensaver only applies in `STANDBY`.
@@ -99,6 +99,16 @@ The displayed result time (including penalties) is capped at 30.0 seconds. An un
 For a Competition round started while a Solo Training phone is paired, the ESP32 publishes a stable volatile training result ID with raw/final time, mode, misses, hit mask, and chronological splits. The phone stores one entry per ID in LocalStorage. Physical penalty corrections update that entry in place, preserving its original timestamp and selected stage. An explicitly deleted entry is not restored by polling. Mobile Start begins the next run, and mobile Reset returns to `STANDBY`; neither action submits the pending result to the official result outbox.
 
 ## 4. Competition and local Reaction Drill
+
+### Menu editing and maintenance
+
+Open the menu from Standby by holding Stop and Reset together for 1.5 seconds, then release both buttons. Start moves up/increases values; Stop moves down/decreases values.
+In a value editor, a short Reset applies and persists the value. Holding Reset for one second cancels that edit and restores the value captured on entry, including a language preview. Previously applied values remain saved. Elsewhere, a one-second Reset returns to the parent menu; at the main menu it exits.
+The 128 x 64 display reserves separate rows for the value, the cancellation hint and the apply action. Result footers explicitly say Confirm, including the split view.
+Clear Outbox is under Maintenance, separate from Hardware Test. Selecting it opens a confirmation that states that unsent results will be deleted and shows their count. Start confirms; Stop or Reset cancels. Clearing also removes the match context.
+The pending-transfer status uses `To send: N/20` (`Noch senden: N/20` in German). It counts confirmed queued results still awaiting the PC's durable acknowledgement; a TCP connection alone does not establish delivery.
+
+### Modes
 
 Competition is the startup default, regardless of previously saved mode settings.
 There is no mode selector. The first main-menu action enters Reaction Drill from

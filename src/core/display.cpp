@@ -765,13 +765,9 @@ void displayUpdateValueEdit(const char *categoryTitle, const char *paramName, co
   oled.setTextSize(1);
   oled.setTextColor(SH110X_WHITE);
 
-  // Category Title
+  // One heading leaves separate rows for the value, cancellation hint and apply action.
   oled.setCursor(0, 13);
-  oled.print(categoryTitle ? categoryTitle : STR_TITLE_SETTING);
-
-  // Parameter Name
-  oled.setCursor(0, 23);
-  oled.print(paramName ? paramName : "");
+  oled.print(paramName ? paramName : (categoryTitle ? categoryTitle : STR_TITLE_SETTING));
 
   // Value Display
   if (valueStr)
@@ -782,17 +778,17 @@ void displayUpdateValueEdit(const char *categoryTitle, const char *paramName, co
       oled.setTextSize(2);
       int x = (128 - (len * 12)) / 2;
       if (x < 0) x = 0;
-      oled.setCursor(x, 34);
+      oled.setCursor(x, 26);
       oled.print(valueStr);
       oled.setTextSize(1);
     }
     else
     {
-      oled.fillRect(8, 33, 112, 11, SH110X_WHITE);
+      oled.fillRect(0, 25, 128, 11, SH110X_WHITE);
       oled.setTextColor(SH110X_BLACK, SH110X_WHITE);
       int x = (128 - (len * 6)) / 2;
-      if (x < 10) x = 10;
-      oled.setCursor(x, 35);
+      if (x < 0) x = 0;
+      oled.setCursor(x, 27);
       oled.print(valueStr);
       oled.setTextColor(SH110X_WHITE);
     }

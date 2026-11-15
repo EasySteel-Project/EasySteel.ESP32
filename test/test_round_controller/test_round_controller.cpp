@@ -12,6 +12,7 @@ extern bool testServerConnected, testCommitAllowed, testBufferCanAccept;
 extern int testCommitCount, testMissCount, testPenaltyCount;
 extern int testResetEventCount, testRoundEventCount;
 extern unsigned long testRawTime, testFinalTime;
+extern char testConfirmationTitle[64];
 static Button startButton(14), stopButton(12), resetButton(13);
 static HwButtons buttons{startButton, stopButton, resetButton};
 
@@ -49,6 +50,7 @@ void setUp()
   testCommitCount = 0;
   testResetEventCount = 0;
   testRoundEventCount = 0;
+  testConfirmationTitle[0] = '\0';
   remoteControlInit();
   roundControllerInit(buttons);
 }
@@ -161,7 +163,7 @@ void test_offline_drill_timeout_and_discard_never_submit()
   TEST_ASSERT_EQUAL(0, testCommitCount);
   tick(g_mockMillis + 400);
   began = startRun(2); hit(4, began + 500); tick(began + 500);
-  edge(resetButton, true); tick(g_mockMillis + 1100); edge(resetButton, false);
+  edge(resetButton, true); tick(g_mockMillis + 1600); edge(resetButton, false);
   TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
   TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
   TEST_ASSERT_EQUAL(0, testCommitCount);
@@ -274,7 +276,7 @@ void test_settings_survive_boot_and_menu_exit_without_edits()
   tick(g_mockMillis + 1600);
   TEST_ASSERT_EQUAL(MENU, roundControllerGetState());
   edge(stopButton, false); edge(resetButton, false);
-  edge(resetButton, true); tick(g_mockMillis + 1100); edge(resetButton, false);
+  edge(resetButton, true); tick(g_mockMillis + 1600); edge(resetButton, false);
   TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
   TEST_ASSERT_EQUAL(2, storageLoadRoundMode());
   TEST_ASSERT_EQUAL(15, storageLoadScreensaverTimeout());
@@ -287,7 +289,7 @@ void test_physical_long_reset_discards_without_submission()
 {
   unsigned long began = startRun();
   hit(0, began + 1000); tick(began + 1000);
-  edge(resetButton, true); tick(g_mockMillis + 1100); edge(resetButton, false);
+  edge(resetButton, true); tick(g_mockMillis + 1600); edge(resetButton, false);
   TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
   TEST_ASSERT_FALSE(roundResultIsPending());
   TEST_ASSERT_EQUAL(0, testCommitCount);
@@ -339,9 +341,110 @@ void test_context_changes_only_in_standby_and_preserves_pending_result()
   TEST_ASSERT_EQUAL_STRING("bob", roundControllerGetContextId());
 }
 
+void test_releasing_discard_warning_keeps_result_and_allows_confirmation()
+{
+  unsigned long began = startRun();
+  hit(0, began + 1000); tick(began + 1000);
+  edge(resetButton, true);
+  tick(g_mockMillis + 600);
+  TEST_ASSERT_EQUAL_STRING(i18n().discardTitle, testConfirmationTitle);
+  edge(resetButton, false);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_TRUE(roundResultIsPending());
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(1, testCommitCount);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+}
+
+static void enterSettings()
+{
+  edge(stopButton, true); edge(resetButton, true);
+  tick(g_mockMillis + 1600);
+  edge(stopButton, false); edge(resetButton, false);
+  click(stopButton); click(resetButton);
+}
+
+static void holdReset()
+{
+  edge(resetButton, true); tick(g_mockMillis + 1100); edge(resetButton, false);
+}
+
+void test_menu_cancel_restores_all_values_and_language_preview()
+{
+  enterSettings();
+  for (int setting = 0; setting < 4; setting++)
+  {
+    const int targets = menuGetTargetCount();
+    const int delay = menuGetPreparationDelay();
+    const int timeout = menuGetScreensaverTimeout();
+    const Language language = menuGetLanguage();
+    click(resetButton);
+    click(stopButton);
+    holdReset();
+    TEST_ASSERT_EQUAL(targets, menuGetTargetCount());
+    TEST_ASSERT_EQUAL(delay, menuGetPreparationDelay());
+    TEST_ASSERT_EQUAL(timeout, menuGetScreensaverTimeout());
+    TEST_ASSERT_EQUAL(language, menuGetLanguage());
+    TEST_ASSERT_EQUAL(language, i18nGetLanguage());
+    click(stopButton);
+  }
+  holdReset(); holdReset();
+  roundControllerInit(buttons);
+  TEST_ASSERT_EQUAL(5, menuGetTargetCount());
+  TEST_ASSERT_EQUAL(0, menuGetPreparationDelay());
+  TEST_ASSERT_EQUAL(5, menuGetScreensaverTimeout());
+  TEST_ASSERT_EQUAL(Language::DE, menuGetLanguage());
+}
+
+void test_menu_apply_persists_and_later_cancel_keeps_applied_value()
+{
+  enterSettings();
+  click(resetButton); click(stopButton); click(resetButton);
+  TEST_ASSERT_EQUAL(4, storageLoadTargetCount());
+  click(resetButton); click(stopButton); holdReset();
+  TEST_ASSERT_EQUAL(4, menuGetTargetCount());
+  holdReset(); holdReset();
+  roundControllerInit(buttons);
+  TEST_ASSERT_EQUAL(4, menuGetTargetCount());
+}
+
+void test_maintenance_clear_requires_selection_and_can_be_cancelled()
+{
+  roundControllerSetMatchInfo("alice", "Roundabout");
+  edge(stopButton, true); edge(resetButton, true);
+  tick(g_mockMillis + 1600);
+  edge(stopButton, false); edge(resetButton, false);
+  for (int item = 0; item < 5; item++)
+  {
+    click(stopButton);
+  }
+  click(resetButton);
+  TEST_ASSERT_EQUAL_STRING(i18n().catMaintenance, testConfirmationTitle);
+  click(resetButton);
+  TEST_ASSERT_EQUAL_STRING(i18n().confirmClearOutboxTitle, testConfirmationTitle);
+  click(stopButton);
+  TEST_ASSERT_EQUAL_STRING("alice", roundControllerGetContextId());
+  TEST_ASSERT_EQUAL_STRING(i18n().catMaintenance, testConfirmationTitle);
+  click(resetButton);
+  testCommitAllowed = false;
+  click(startButton);
+  TEST_ASSERT_EQUAL_STRING("alice", roundControllerGetContextId());
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxStorageError, testConfirmationTitle);
+  testCommitAllowed = true;
+  click(startButton);
+  TEST_ASSERT_EQUAL_STRING("", roundControllerGetContextId());
+  holdReset(); holdReset();
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_maintenance_clear_requires_selection_and_can_be_cancelled);
+  RUN_TEST(test_releasing_discard_warning_keeps_result_and_allows_confirmation);
+  RUN_TEST(test_menu_cancel_restores_all_values_and_language_preview);
+  RUN_TEST(test_menu_apply_persists_and_later_cancel_keeps_applied_value);
   RUN_TEST(test_context_changes_only_in_standby_and_preserves_pending_result);
   RUN_TEST(test_standby_reset_reports_idle_without_changing_context_or_submitting);
   RUN_TEST(test_physical_long_reset_discards_without_submission);

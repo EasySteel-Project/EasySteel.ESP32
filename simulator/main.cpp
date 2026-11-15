@@ -316,7 +316,7 @@ int run(int argc, char** argv)
           else if (command == "confirm" || command == "discard" || command == "penalty")
           {
             if (roundControllerGetState() != FINISHED) { throw std::runtime_error("Requires a finished round"); }
-            press(command == "penalty" ? BTN_STOP_PIN : BTN_RESET_PIN, command == "discard" ? 1250 : 120);
+            press(command == "penalty" ? BTN_STOP_PIN : BTN_RESET_PIN, command == "discard" ? 1750 : 120);
           }
           else if (command == "offline") { hostNetworkEnabled = false; tcpClientDisconnect(); }
           else if (command == "online") { hostNetworkEnabled = true; }

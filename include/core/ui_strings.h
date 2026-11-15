@@ -1,4 +1,11 @@
 #pragma once
+#define STR_MAINTENANCE_OPEN i18n().maintenanceOpen
+#define STR_CAT_MAINTENANCE i18n().catMaintenance
+
+#define STR_EDIT_CANCEL i18n().editCancel
+#define STR_DISCARD_TITLE i18n().discardTitle
+#define STR_DISCARD_HOLD i18n().discardHold
+#define STR_DISCARD_CANCEL i18n().discardCancel
 
 #include "i18n.h"
 

@@ -87,8 +87,8 @@ upload_port = 192.168.0.101
 
 The device enters `FINISHED` before submitting a result so the range officer can review splits and penalties:
 
-- Reset short press: confirm and submit exactly one `end` event
-- Reset long press: discard the result and submit `reset`
+- Reset tap (under 0.5 seconds): confirm and submit exactly one `end` event, also from the split view
+- Reset hold: show a discard warning after 0.5 seconds; release to cancel, or keep holding for 1.5 seconds to discard and submit `reset`
 - Reaction Drill start press: repeat locally; Reset exits to Competition without sending a result
 
 ## TCP protocol
