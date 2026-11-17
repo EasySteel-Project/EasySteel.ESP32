@@ -50,10 +50,18 @@ Every ESP32 event additionally contains:
 |---|---|---|
 | `deviceId` | String | Required stable device identifier; 1–31 identifier bytes |
 | `deviceName` | String | Required printable UTF-8 display name; 1–31 bytes; no control characters |
+| `firmwareBuild` | String | UTC build timestamp, `YYYY-MM-DDTHH:mm:ssZ`; emitted on every event by current firmware and simulator; optional for older senders |
 | `timeMs` | Integer | Required, `0`–`30000`; event-specific meaning below |
 | `targetCount` | Integer | Required, `1`–`5`, including the Stop plate |
 
 ### Event catalogue
+
+`firmwareBuild` is generated automatically at build time, independently of
+`protocolVersion`. It identifies the sending binary, including when that binary
+replays an older result from its outbox. RangeControl excludes this metadata from
+canonical result identity so a firmware update does not cause divergent duplicates.
+The lane setup displays the latest live build timestamp in UTC; legacy senders
+without the field appear as **Nicht gemeldet**.
 
 | Event | Additional fields | `timeMs` | Delivery class |
 |---|---|---|---|

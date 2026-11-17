@@ -1,4 +1,5 @@
 #include "tcp_protocol.h"
+#include "firmware_build.h"
 #include <ArduinoJson.h>
 #include "fixed_json_allocator.h"
 
@@ -316,6 +317,7 @@ size_t tcpProtocolSerializeEvent(
   doc["protocolVersion"] = TCP_PROTOCOL_VERSION;
   doc["deviceId"] = chipId;
   doc["deviceName"] = deviceName;
+  doc["firmwareBuild"] = EASYSTEEL_FIRMWARE_BUILD;
   doc["event"] = event;
   if (target >= 0)
   {
