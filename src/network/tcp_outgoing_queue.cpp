@@ -13,7 +13,9 @@ struct QueuedMessage
 
 static constexpr size_t OUTGOING_QUEUE_CAPACITY = 16;
 static QueuedMessage outgoingQueue[OUTGOING_QUEUE_CAPACITY];
-static QueuedMessage controlMessage;
+static QueuedMessage controlMessages[2];
+static size_t controlIndex = 0;
+static bool hasNextControl = false;
 static size_t outgoingHead = 0;
 static size_t outgoingTail = 0;
 static size_t outgoingCount = 0;
@@ -37,10 +39,9 @@ bool tcpOutgoingQueuePush(
 
   if (kind == TcpMessageKind::Control)
   {
-    if (hasControlMessage)
-    {
-      return false;
-    }
+    const bool partial = hasControlMessage && controlMessages[controlIndex].offset != 0;
+    QueuedMessage& controlMessage = controlMessages[partial ? 1 - controlIndex : controlIndex];
+    hasNextControl = partial;
 
     memcpy(controlMessage.payload, payload, length);
     controlMessage.length = length;
@@ -72,6 +73,7 @@ bool tcpOutgoingQueuePeek(TcpOutgoingView& view)
 {
   if (controlMessageIsNext())
   {
+    const QueuedMessage& controlMessage = controlMessages[controlIndex];
     view.data = reinterpret_cast<const uint8_t *>(controlMessage.payload + controlMessage.offset);
     view.length = controlMessage.length - controlMessage.offset;
     return true;
@@ -93,6 +95,7 @@ bool tcpOutgoingQueueConsume(size_t bytes, TcpOutgoingCompletion& completion)
 
   if (controlMessageIsNext())
   {
+    QueuedMessage& controlMessage = controlMessages[controlIndex];
     const size_t remaining = controlMessage.length - controlMessage.offset;
     controlMessage.offset += bytes > remaining ? remaining : bytes;
     if (controlMessage.offset < controlMessage.length)
@@ -102,7 +105,9 @@ bool tcpOutgoingQueueConsume(size_t bytes, TcpOutgoingCompletion& completion)
 
     completion.kind = controlMessage.kind;
     completion.runId[0] = '\0';
-    hasControlMessage = false;
+    controlIndex = 1 - controlIndex;
+    hasControlMessage = hasNextControl;
+    hasNextControl = false;
     return true;
   }
 
@@ -129,10 +134,11 @@ void tcpOutgoingQueueClear()
   outgoingHead = 0;
   outgoingTail = 0;
   outgoingCount = 0;
+  hasNextControl = false;
   hasControlMessage = false;
 }
 
 size_t tcpOutgoingQueueGetCount()
 {
-  return outgoingCount + (hasControlMessage ? 1 : 0);
+  return outgoingCount + (hasControlMessage ? 1 : 0) + (hasNextControl ? 1 : 0);
 }

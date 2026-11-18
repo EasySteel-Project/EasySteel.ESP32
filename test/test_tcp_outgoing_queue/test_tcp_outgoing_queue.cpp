@@ -112,9 +112,31 @@ void test_control_waits_for_partial_result_before_taking_priority(void)
     TEST_ASSERT_EQUAL_UINT32(0, tcpOutgoingQueueGetCount());
 }
 
+void test_pong_burst_keeps_partial_frame_and_latest_sequence()
+{
+    TcpOutgoingView view = {};
+    TcpOutgoingCompletion completion = {};
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePush("pong1\n", 6, TcpMessageKind::Control));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePush("pong2\n", 6, TcpMessageKind::Control));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePeek(view));
+    TEST_ASSERT_EQUAL_MEMORY("pong2\n", view.data, 6);
+    TEST_ASSERT_FALSE(tcpOutgoingQueueConsume(4, completion));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePush("pong3\n", 6, TcpMessageKind::Control));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePush("pong4\n", 6, TcpMessageKind::Control));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePeek(view));
+    TEST_ASSERT_EQUAL_UINT32(2, view.length);
+    TEST_ASSERT_EQUAL_MEMORY("2\n", view.data, 2);
+    TEST_ASSERT_TRUE(tcpOutgoingQueueConsume(2, completion));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePeek(view));
+    TEST_ASSERT_EQUAL_MEMORY("pong4\n", view.data, 6);
+    TEST_ASSERT_TRUE(tcpOutgoingQueueConsume(6, completion));
+    TEST_ASSERT_FALSE(tcpOutgoingQueuePeek(view));
+}
+
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_pong_burst_keeps_partial_frame_and_latest_sequence);
     RUN_TEST(test_queue_preserves_partial_message_until_fully_consumed);
     RUN_TEST(test_result_completion_retains_metadata);
     RUN_TEST(test_queue_has_bounded_capacity);

@@ -1,4 +1,5 @@
 #include "wifi_manager.h"
+#include "device_identity.h"
 #include "web_server.h"
 #include "display.h"
 #include "ui_strings.h"
@@ -52,9 +53,15 @@ bool wifiManagerInit(String& chipId, String& apPassword)
   WiFi.onEvent(onWiFiEvent);
   // Enable the radio entropy source before generating a persistent device secret.
   WiFi.mode(WIFI_STA);
-  String mac = WiFi.macAddress();
-  mac.replace(":", "");
-  chipId = "EasySteel_" + mac.substring(8);
+  uint8_t mac[6] = {};
+  if (esp_read_mac(mac, ESP_MAC_WIFI_STA) != ESP_OK)
+  {
+    Serial.println("[WIFI] Cannot read device identity");
+    return false;
+  }
+  char id[16];
+  formatDeviceId(mac, id);
+  chipId = id;
   return storageLoadDevicePassword(apPassword, esp_random);
 }
 

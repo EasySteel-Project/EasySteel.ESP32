@@ -1,4 +1,5 @@
 #include "tcp_client.h"
+#include "tcp_negotiation.h"
 #include "offline_buffer.h"
 #include "tcp_outgoing_queue.h"
 #include "tcp_protocol.h"
@@ -63,7 +64,6 @@ static TcpConnectAttempt<ConnectSocket> connectAttempt;
 static WiFiClient tcpClient;
 static unsigned long lastConnectAttemptMs = 0;
 static constexpr unsigned long CONNECT_RETRY_INTERVAL_MS = 3000;
-static constexpr unsigned long CAPABILITY_NEGOTIATION_MS = 1000;
 static constexpr unsigned long RESULT_ACK_TIMEOUT_MS = 3000;
 static constexpr unsigned long SERVER_PING_TIMEOUT_MS = 30000;
 
@@ -143,7 +143,7 @@ static void handleServerMessage(
   if (message.type == TcpServerMessageType::Capabilities)
   {
     if (protocolSessionState == ProtocolSessionState::AwaitingCapabilities &&
-        currentMillis - connectedAtMs < CAPABILITY_NEGOTIATION_MS)
+        !tcpNegotiationExpired(currentMillis, connectedAtMs))
     {
       protocolSessionState = ProtocolSessionState::Ready;
       statusDirty = true;
@@ -446,7 +446,7 @@ void tcpClientTick(
   }
 
   if (protocolSessionState == ProtocolSessionState::AwaitingCapabilities &&
-      currentMillis - connectedAtMs >= CAPABILITY_NEGOTIATION_MS)
+      tcpNegotiationExpired(currentMillis, connectedAtMs))
   {
     Serial.println("[TCP] Required protocol v1 capabilities missing; reconnecting");
     tcpClient.stop();

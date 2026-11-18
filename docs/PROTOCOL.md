@@ -51,6 +51,7 @@ Every ESP32 event additionally contains:
 | `deviceId` | String | Required stable device identifier; 1–31 identifier bytes |
 | `deviceName` | String | Required printable UTF-8 display name; 1–31 bytes; no control characters |
 | `firmwareBuild` | String | UTC build timestamp, `YYYY-MM-DDTHH:mm:ssZ`; emitted on every event by current firmware and simulator; optional for older senders |
+| `firmwareTarget` | String | `esp32dev` on physical timers, `simulator` on the host simulator; optional for older senders |
 | `timeMs` | Integer | Required, `0`–`30000`; event-specific meaning below |
 | `targetCount` | Integer | Required, `1`–`5`, including the Stop plate |
 
@@ -59,7 +60,7 @@ Every ESP32 event additionally contains:
 `firmwareBuild` is generated automatically at build time, independently of
 `protocolVersion`. It identifies the sending binary, including when that binary
 replays an older result from its outbox. RangeControl excludes this metadata from
-canonical result identity so a firmware update does not cause divergent duplicates.
+canonical result identity (including `firmwareTarget`) so a firmware update does not cause divergent duplicates.
 The lane setup displays the latest live build timestamp in UTC; legacy senders
 without the field appear as **Nicht gemeldet**.
 
@@ -168,7 +169,7 @@ RangeControl sends the following message immediately after accepting a connectio
 {"protocolVersion":1,"event":"capabilities","resultAck":true}
 ```
 
-`resultAck` is required and must be exactly `true`. The first valid `capabilities` message must arrive within 1.0 second. Missing, false, late, or repeated capability negotiation closes the connection and preserves all queued results for a later reconnect.
+`resultAck` is required and must be exactly `true`. The first valid `capabilities` message must arrive within 10 seconds. Missing, false, late, or repeated capability negotiation closes the connection and preserves all queued results for a later reconnect.
 
 ### Result acknowledgement
 
@@ -194,7 +195,7 @@ After receiving `online`, RangeControl immediately sends a ping and repeats it e
 {"protocolVersion":1,"deviceId":"EasySteel_6134","deviceName":"Lane 1","event":"pong","timeMs":0,"targetCount":5,"sequence":42}
 ```
 
-The ESP32 reserves one control-queue slot for `pong`, so a full live-event queue cannot suppress a valid reply. RangeControl measures application-level RTT from the completed ping write to the matching pong receipt. Duplicate, stale, unmatched, and zero sequences are ignored and do not refresh liveness.
+The ESP32 keeps the newest unsent `pong` in a reserved slot. If a previous response has already started transmission, it finishes that frame before sending the newest response. RangeControl measures application-level RTT from the completed ping write to the matching pong receipt. Duplicate, stale, unmatched, and zero sequences are ignored and do not refresh liveness.
 
 If three consecutive pings receive no matching pong, or 30 seconds pass without a valid pong, RangeControl closes the connection. The ESP32 closes a ready connection if it receives no valid server ping for 30 seconds. Neither endpoint attempts a new connection while a round is active.
 
@@ -267,6 +268,24 @@ arm, disarm, start, stop, reset, set_time, set_hit, set_penalty
 - `deviceId` is immutable for the lifetime of a TCP connection; a change is a protocol violation and RangeControl closes the connection.
 - RangeControl sends `ping` only after `online`; the ESP32 replies with `pong` through its reserved control queue.
 
+## Firmware package and desktop OTA
+
+Physical firmware builds emit `firmware.json` next to `firmware.bin`, containing
+`schemaVersion: 1`, `build`, `target: "esp32dev"`, `size` and the image's `sha256`.
+The build value is the same timestamp compiled into the image's TCP events.
+
+RangeControl uses the existing admin-authenticated HTTP OTA interface, not TCP
+round commands: `POST /update/prepare` returns a string `lease`, then
+`POST /update` accepts multipart field `update` with file `firmware.bin` and
+header `X-EasySteel-Update` set to that lease. HTTP 423 rejects a busy timer;
+HTTP 200 with body `OK` acknowledges successful flashing. The timer restarts and
+the live TCP build confirms which firmware actually booted. This HTTP interface
+is unencrypted and intended only for a trusted local network.
+
+The desktop retains validated packages for explicitly confirmed manual downgrades.
+This is a fresh OTA installation of an older image, not an automatic boot rollback
+or a restore of settings. Older images may differ in stored-data compatibility.
+
 ## 8. Validation and compatibility
 
 Known events are accepted only when every required field has the correct JSON type, range, byte length, and event-specific invariant. Invalid frames do not partially update device or RangeControl state.
@@ -279,3 +298,5 @@ Within protocol v1:
 - An incompatible change requires a new `protocolVersion`.
 
 Protocol v1 deliberately provides no compatibility with pre-v1 development message shapes such as `{"ack":"..."}`, `time`, or `missedTargets`.
+
+Physical timers use ES_ followed by the twelve uppercase hexadecimal digits of their station MAC address. Before updating a timer with a legacy four-digit suffix ID, deliver all pending results under its existing registration. After updating, verify the full ID on the timer and approve the new identity in RangeControl. Historical results retain the identity under which they were received. A suffix alone cannot establish that two registrations refer to the same timer.

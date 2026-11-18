@@ -60,6 +60,8 @@ void assertJsonEquivalence(
         fixtureId);
     TEST_ASSERT_EQUAL_STRING(EASYSTEEL_FIRMWARE_BUILD, actualDocument["firmwareBuild"]);
     actualDocument.remove("firmwareBuild");
+    TEST_ASSERT_EQUAL_STRING(EASYSTEEL_FIRMWARE_TARGET, actualDocument["firmwareTarget"]);
+    actualDocument.remove("firmwareTarget");
     TEST_ASSERT_EQUAL_UINT32_MESSAGE(
         expectedDocument.size(),
         actualDocument.size(),

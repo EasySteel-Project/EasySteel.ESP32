@@ -318,6 +318,7 @@ size_t tcpProtocolSerializeEvent(
   doc["deviceId"] = chipId;
   doc["deviceName"] = deviceName;
   doc["firmwareBuild"] = EASYSTEEL_FIRMWARE_BUILD;
+  doc["firmwareTarget"] = EASYSTEEL_FIRMWARE_TARGET;
   doc["event"] = event;
   if (target >= 0)
   {

@@ -1,5 +1,7 @@
 #include <unity.h>
 #include "tcp_receive_budget.h"
+#include "device_identity.h"
+#include "tcp_negotiation.h"
 #include "tcp_line_framer.cpp"
 #include "fixed_json_allocator.h"
 #include <string>
@@ -53,9 +55,30 @@ void test_arena_bounds_growth_alignment_and_exhaustion()
   TEST_ASSERT_TRUE(document.overflowed());
 }
 
+void test_devices_with_identical_suffix_have_distinct_ids()
+{
+  const uint8_t first[] = {0x10, 0x02, 0x03, 0x04, 0xab, 0xcd};
+  const uint8_t second[] = {0x11, 0x02, 0x03, 0x04, 0xab, 0xcd};
+  char id[16];
+  formatDeviceId(first, id);
+  TEST_ASSERT_EQUAL_STRING("ES_10020304ABCD", id);
+  formatDeviceId(second, id);
+  TEST_ASSERT_EQUAL_STRING("ES_11020304ABCD", id);
+}
+
+void test_delayed_negotiation_survives_rollover_and_still_times_out()
+{
+  const uint32_t start = UINT32_MAX - 99;
+  TEST_ASSERT_FALSE(tcpNegotiationExpired(4900, start));
+  TEST_ASSERT_FALSE(tcpNegotiationExpired(9899, start));
+  TEST_ASSERT_TRUE(tcpNegotiationExpired(9900, start));
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_devices_with_identical_suffix_have_distinct_ids);
+  RUN_TEST(test_delayed_negotiation_survives_rollover_and_still_times_out);
   RUN_TEST(test_continuous_sender_returns_after_budget_and_fragmented_frames_survive);
   RUN_TEST(test_arena_bounds_growth_alignment_and_exhaustion);
   return UNITY_END();
