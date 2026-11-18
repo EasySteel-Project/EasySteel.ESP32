@@ -209,7 +209,7 @@ Holding the Reset button for 2.0 seconds during boot clears Wi-Fi credentials on
 | `MENU_HOLD_MS` | 1,500 ms | `config.h` |
 | `WIFI_CONNECT_TIMEOUT_MS` | 4,000 ms | `config.h` |
 | Heartbeat Interval | 10,000 ms | [`tcp_client.cpp`](../src/network/tcp_client.cpp) |
-| Reconnect Retry | 3,000 ms, only in STANDBY; non-blocking attempt expires after 150 ms | `tcp_client.cpp` |
+| Reconnect Retry | 3,000 ms, only in STANDBY; non-blocking attempt expires after 3,000 ms | `tcp_client.cpp`, `tcp_connect_attempt.h` |
 
 ## 9. Build & Quality Assurance
 

@@ -19,6 +19,13 @@ static size_t outgoingTail = 0;
 static size_t outgoingCount = 0;
 static bool hasControlMessage = false;
 
+static bool controlMessageIsNext()
+{
+  // Never insert a control frame into a partially transmitted JSON line.
+  return hasControlMessage &&
+    (outgoingCount == 0 || outgoingQueue[outgoingTail].offset == 0);
+}
+
 bool tcpOutgoingQueuePush(
   const char *payload,
   size_t length,
@@ -63,7 +70,7 @@ bool tcpOutgoingQueuePush(
 
 bool tcpOutgoingQueuePeek(TcpOutgoingView& view)
 {
-  if (hasControlMessage)
+  if (controlMessageIsNext())
   {
     view.data = reinterpret_cast<const uint8_t *>(controlMessage.payload + controlMessage.offset);
     view.length = controlMessage.length - controlMessage.offset;
@@ -84,7 +91,7 @@ bool tcpOutgoingQueueConsume(size_t bytes, TcpOutgoingCompletion& completion)
   if (bytes == 0)
     return false;
 
-  if (hasControlMessage)
+  if (controlMessageIsNext())
   {
     const size_t remaining = controlMessage.length - controlMessage.offset;
     controlMessage.offset += bytes > remaining ? remaining : bytes;

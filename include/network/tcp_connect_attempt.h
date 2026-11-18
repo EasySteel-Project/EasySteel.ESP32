@@ -19,7 +19,7 @@ public:
   int poll(uint32_t now, bool allowed)
   {
     if (!pending()) { return -1; }
-    if (!allowed || static_cast<uint32_t>(now - startedAt_) >= 150)
+    if (!allowed || static_cast<uint32_t>(now - startedAt_) >= 3000)
     {
       cancel();
       return -1;

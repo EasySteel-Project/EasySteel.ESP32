@@ -43,7 +43,7 @@ HTTP bodies outside the firmware upload are limited to 512 bytes. At most four d
 
 Browser OTA requires an authenticated `/update/prepare` reservation while in STANDBY. Its upload lease admits one upload; the main loop excludes physical and remote starts until success, failure, or 15 seconds without upload activity. Flash writes are serialized with cleanup. The browser path keeps the loop watchdog registered; Arduino OTA's task-local watchdog changes stay on the loop task. Successful browser updates schedule a restart; failed uploads release maintenance mode. Hardware verification of slow uploads, disconnects, and concurrent Arduino/browser OTA remains required.
 
-RangeControl server addresses must be numeric IPv4 addresses. Reconnects use a non-blocking socket and zero-wait completion polling instead of synchronous DNS or connection waits. Attempts expire after 150 ms across loop iterations and are cancelled when leaving STANDBY or losing Wi-Fi. The loop refreshes its timestamp after network work before advancing the round controller.
+RangeControl server addresses must be numeric IPv4 addresses. Reconnects use a non-blocking socket and zero-wait completion polling instead of synchronous DNS or connection waits. Attempts expire after 3,000 ms across loop iterations and are cancelled when leaving STANDBY or losing Wi-Fi. The loop refreshes its timestamp after network work before advancing the round controller. Heartbeat responses have a reserved outgoing slot and take priority between complete JSON lines; a partially transmitted line must finish first to preserve framing.
 
 ## Failure behavior
 

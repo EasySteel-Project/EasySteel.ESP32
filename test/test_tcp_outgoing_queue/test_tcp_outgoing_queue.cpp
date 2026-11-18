@@ -75,6 +75,43 @@ void test_control_message_uses_reserved_slot_and_has_priority(void)
     TEST_ASSERT_EQUAL_UINT32(16, tcpOutgoingQueueGetCount());
 }
 
+void test_control_waits_for_partial_result_before_taking_priority(void)
+{
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePush(
+      "result\n", 7, TcpMessageKind::ConfirmedResult, "run-42"));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePush("live\n", 5, TcpMessageKind::Live));
+    TcpOutgoingCompletion completion = {};
+    TEST_ASSERT_FALSE(tcpOutgoingQueueConsume(2, completion));
+
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePush("pong\n", 5, TcpMessageKind::Control));
+    TcpOutgoingView view = {};
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePeek(view));
+    TEST_ASSERT_EQUAL_UINT32(5, view.length);
+    TEST_ASSERT_EQUAL_MEMORY("sult\n", view.data, 5);
+    TEST_ASSERT_FALSE(tcpOutgoingQueueConsume(2, completion));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePeek(view));
+    TEST_ASSERT_EQUAL_UINT32(3, view.length);
+    TEST_ASSERT_EQUAL_MEMORY("lt\n", view.data, 3);
+    TEST_ASSERT_TRUE(tcpOutgoingQueueConsume(3, completion));
+    TEST_ASSERT_EQUAL_STRING("run-42", completion.runId);
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(TcpMessageKind::ConfirmedResult),
+      static_cast<int>(completion.kind));
+
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePeek(view));
+    TEST_ASSERT_EQUAL_MEMORY("pong\n", view.data, 5);
+    TEST_ASSERT_FALSE(tcpOutgoingQueueConsume(2, completion));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePeek(view));
+    TEST_ASSERT_EQUAL_UINT32(3, view.length);
+    TEST_ASSERT_EQUAL_MEMORY("ng\n", view.data, 3);
+    TEST_ASSERT_TRUE(tcpOutgoingQueueConsume(3, completion));
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(TcpMessageKind::Control),
+      static_cast<int>(completion.kind));
+    TEST_ASSERT_TRUE(tcpOutgoingQueuePeek(view));
+    TEST_ASSERT_EQUAL_MEMORY("live\n", view.data, 5);
+    TEST_ASSERT_TRUE(tcpOutgoingQueueConsume(5, completion));
+    TEST_ASSERT_EQUAL_UINT32(0, tcpOutgoingQueueGetCount());
+}
+
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
@@ -82,5 +119,6 @@ int main(int argc, char **argv)
     RUN_TEST(test_result_completion_retains_metadata);
     RUN_TEST(test_queue_has_bounded_capacity);
     RUN_TEST(test_control_message_uses_reserved_slot_and_has_priority);
+    RUN_TEST(test_control_waits_for_partial_result_before_taking_priority);
     return UNITY_END();
 }
