@@ -28,6 +28,15 @@ struct ConnectSocket
       close(fd);
       return -1;
     }
+    const int one = 1;
+    const int keepIdleSeconds = 10;
+    const int keepIntervalSeconds = 5;
+    const int keepCount = 3;
+    lwip_setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+    lwip_setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, &one, sizeof(one));
+    lwip_setsockopt(fd, IPPROTO_TCP, TCP_KEEPIDLE, &keepIdleSeconds, sizeof(keepIdleSeconds));
+    lwip_setsockopt(fd, IPPROTO_TCP, TCP_KEEPINTVL, &keepIntervalSeconds, sizeof(keepIntervalSeconds));
+    lwip_setsockopt(fd, IPPROTO_TCP, TCP_KEEPCNT, &keepCount, sizeof(keepCount));
     sockaddr_in peer = {};
     peer.sin_family = AF_INET;
     peer.sin_addr.s_addr = address;
@@ -371,6 +380,12 @@ void tcpClientTick(
   if (provisioning || serverIP.length() == 0 || WiFi.status() != WL_CONNECTED)
   {
     connectAttempt.cancel();
+    if (tcpClient)
+    {
+      Serial.println("[TCP] Wi-Fi unavailable; closing TCP socket");
+      tcpClient.stop();
+      resetPendingTransmission();
+    }
     return;
   }
 

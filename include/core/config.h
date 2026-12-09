@@ -13,7 +13,7 @@
 // --- Network Settings ---
 constexpr const char *AP_SSID_PREFIX = "EasySteel_"; // + last 4 MAC chars
 constexpr uint16_t DEFAULT_TCP_PORT = 53421;                  // Default timing-event TCP server port
-constexpr unsigned long WIFI_CONNECT_TIMEOUT_MS = 4000;
+constexpr unsigned long WIFI_CONNECT_TIMEOUT_MS = 10000;
 
 // --- Hardware Pins ---
 constexpr int SENSOR_PINS[5] = {32, 33, 25, 26, 27}; // Index 0 (GPIO 32) = Stop Plate / Port 1

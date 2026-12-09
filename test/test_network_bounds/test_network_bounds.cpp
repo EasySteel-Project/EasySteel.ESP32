@@ -2,6 +2,7 @@
 #include "tcp_receive_budget.h"
 #include "device_identity.h"
 #include "tcp_negotiation.h"
+#include "wifi_reconnect_policy.h"
 #include "tcp_line_framer.cpp"
 #include "fixed_json_allocator.h"
 #include <string>
@@ -74,11 +75,31 @@ void test_delayed_negotiation_survives_rollover_and_still_times_out()
   TEST_ASSERT_TRUE(tcpNegotiationExpired(9900, start));
 }
 
+void test_wifi_reconnect_policy_throttles_respects_idle_and_survives_rollover()
+{
+  WifiReconnectPolicy policy(5000);
+  TEST_ASSERT_FALSE(policy.shouldAttemptReconnect(10000, false, true));
+
+  policy.setManaged(true);
+  policy.onDisconnected(UINT32_MAX - 999);
+  TEST_ASSERT_FALSE(policy.shouldAttemptReconnect(3999, false, true));
+  TEST_ASSERT_FALSE(policy.shouldAttemptReconnect(4000, false, false));
+  TEST_ASSERT_TRUE(policy.shouldAttemptReconnect(4000, false, true));
+  TEST_ASSERT_FALSE(policy.shouldAttemptReconnect(8999, false, true));
+  TEST_ASSERT_TRUE(policy.shouldAttemptReconnect(9000, false, true));
+
+  policy.onConnected();
+  TEST_ASSERT_FALSE(policy.shouldAttemptReconnect(20000, true, true));
+  TEST_ASSERT_FALSE(policy.shouldAttemptReconnect(20000, false, true));
+  TEST_ASSERT_TRUE(policy.shouldAttemptReconnect(25000, false, true));
+}
+
 int main()
 {
   UNITY_BEGIN();
   RUN_TEST(test_devices_with_identical_suffix_have_distinct_ids);
   RUN_TEST(test_delayed_negotiation_survives_rollover_and_still_times_out);
+  RUN_TEST(test_wifi_reconnect_policy_throttles_respects_idle_and_survives_rollover);
   RUN_TEST(test_continuous_sender_returns_after_budget_and_fragmented_frames_survive);
   RUN_TEST(test_arena_bounds_growth_alignment_and_exhaustion);
   return UNITY_END();

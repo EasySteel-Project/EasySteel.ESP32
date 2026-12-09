@@ -1,4 +1,5 @@
 #include "wifi_manager.h"
+#include "wifi_reconnect_policy.h"
 #include "device_identity.h"
 #include "web_server.h"
 #include "display.h"
@@ -7,6 +8,7 @@
 #include "config.h"
 #include "button.h"
 #include "watchdog.h"
+#include "round_controller.h"
 
 #include <WiFi.h>
 #include <esp_system.h>
@@ -16,6 +18,10 @@
 static bool wpsInProgress = false;
 static esp_wps_config_t wpsConfig;
 static DNSServer dnsServer;
+static WifiReconnectPolicy staReconnectPolicy(5000);
+static volatile bool staDisconnectEventPending = false;
+static volatile uint8_t staDisconnectReason = 0;
+static volatile bool staGotIpEventPending = false;
 
 enum WpsResult { WPS_IDLE, WPS_GOT_CREDENTIALS, WPS_FAILED, WPS_TIMEOUT, WPS_CONNECTED };
 static volatile WpsResult wpsResult = WPS_IDLE;
@@ -41,6 +47,17 @@ static void onWiFiEvent(WiFiEvent_t event, WiFiEventInfo_t info)
     {
       Serial.println("WPS connected");
       wpsResult = WPS_CONNECTED;
+    }
+    else
+    {
+      staGotIpEventPending = true;
+    }
+    break;
+  case ARDUINO_EVENT_WIFI_STA_DISCONNECTED:
+    if (!wpsInProgress)
+    {
+      staDisconnectReason = info.wifi_sta_disconnected.reason;
+      staDisconnectEventPending = true;
     }
     break;
   default:
@@ -68,6 +85,9 @@ bool wifiManagerInit(String& chipId, String& apPassword)
 void wifiManagerStartAP(const String& chipId, const String& apPassword)
 {
   wpsInProgress = false;
+  staReconnectPolicy.setManaged(false);
+  staDisconnectEventPending = false;
+  staGotIpEventPending = false;
 
   String apName = String(AP_SSID_PREFIX) + chipId.substring(chipId.length() - 4);
 
@@ -129,10 +149,14 @@ bool wifiManagerTryConnect(const String &ssid, const String &pass, const String 
 
   dnsServer.stop();
 
-  Serial.print("[WIFI] Connected! IP: ");
-  Serial.println(WiFi.localIP());
+  Serial.printf("[WIFI] Connected! IP: %s RSSI: %d dBm\n",
+    WiFi.localIP().toString().c_str(), WiFi.RSSI());
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);
+  staDisconnectEventPending = false;
+  staGotIpEventPending = false;
+  staReconnectPolicy.setManaged(true);
+  staReconnectPolicy.onConnected();
   return true;
 }
 
@@ -143,6 +167,9 @@ void wifiManagerStartWPS()
     return;
 
   wpsInProgress = true;
+  staReconnectPolicy.setManaged(false);
+  staDisconnectEventPending = false;
+  staGotIpEventPending = false;
 
   Serial.println("Starting WPS...");
   displayUpdate(STR_WPS_ACTIVE, STR_PRESS_ROUTER_WPS);
@@ -223,6 +250,33 @@ void wifiManagerTick(
     }
   }
 
+  if (!provisioning && !wpsInProgress && staReconnectPolicy.isManaged())
+  {
+    if (staDisconnectEventPending)
+    {
+      const uint8_t reason = staDisconnectReason;
+      staDisconnectEventPending = false;
+      staReconnectPolicy.onDisconnected(currentMillis);
+      Serial.printf("[WIFI] Disconnected (reason=%u)\n", static_cast<unsigned int>(reason));
+    }
+
+    if (staGotIpEventPending)
+    {
+      staGotIpEventPending = false;
+      WiFi.setSleep(false);
+      staReconnectPolicy.onConnected();
+      Serial.printf("[WIFI] Reconnected! IP: %s RSSI: %d dBm\n",
+        WiFi.localIP().toString().c_str(), WiFi.RSSI());
+    }
+
+    const bool connected = WiFi.status() == WL_CONNECTED;
+    if (staReconnectPolicy.shouldAttemptReconnect(currentMillis, connected, roundControllerIsIdle()))
+    {
+      Serial.println("[WIFI] Triggering STA reconnect");
+      WiFi.reconnect();
+    }
+  }
+
   // Handle Captive Portal DNS requests
   if (provisioning)
   {
@@ -270,6 +324,9 @@ void wifiManagerStopProvisioningAndSetManual(bool& provisioning)
 
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
+  staReconnectPolicy.setManaged(false);
+  staDisconnectEventPending = false;
+  staGotIpEventPending = false;
 
   provisioning = false;
   displayUpdate(STR_READY, STR_MANUAL_MODE);
