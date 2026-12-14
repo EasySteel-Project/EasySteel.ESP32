@@ -20,7 +20,7 @@ Button btnReset(BTN_RESET_PIN);
 /// Prevents accidental exit when Reset is held during boot for WiFi clear.
 static constexpr unsigned long BOOT_GRACE_PERIOD_MS = 1000;
 
-/// Set once in setup(). Only transitions true→false (never back without reboot).
+/// Tracks whether AP provisioning mode is active (at boot or launched from the menu).
 static bool provisioning = false;
 
 /// Non-blocking input cooldown (replaces blocking delay(300)).
@@ -160,6 +160,18 @@ void loop()
     }
     mainCooldownUntil = 0;
   }
+
+  const bool nowProvisioning = networkIsProvisioning();
+  if (nowProvisioning && !provisioning)
+  {
+    provisioning = true;
+    btnStart.wasPressed();
+    btnStop.wasPressed();
+    btnReset.wasPressed();
+    mainCooldownUntil = currentMillis + MAIN_COOLDOWN_MS;
+    return;
+  }
+  provisioning = nowProvisioning;
 
   if (!provisioning)
   {

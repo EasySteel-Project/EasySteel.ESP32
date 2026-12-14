@@ -178,13 +178,17 @@ static void resetToStandby(bool keepDrill = false)
   btnStop->wasReleased();
   btnReset->wasPressed();
   btnReset->wasReleased();
+  lastActivityTime = millis();
   if (screensaverActive)
   {
     screensaverActive = false;
     displayExitScreensaver();
   }
 
-  renderStandbyScreen();
+  if (!networkIsProvisioning())
+  {
+    renderStandbyScreen();
+  }
   Serial.println("[ROUND] Reset to STANDBY");
 }
 
@@ -622,13 +626,19 @@ void roundControllerSetMatchInfo(const char *contextId, const char *stage)
     snprintf(currentContextId, sizeof(currentContextId), "%s", contextId);
     snprintf(currentStageName, sizeof(currentStageName), "%s", stage);
     matchSessionActive = true;
+    lastActivityTime = millis();
+    if (screensaverActive)
+    {
+      screensaverActive = false;
+      displayExitScreensaver();
+    }
   }
   else
   {
     currentContextId[0] = '\0';
     currentStageName[0] = '\0';
   }
-  if (currentState == STANDBY)
+  if (currentState == STANDBY && !screensaverActive && !networkIsProvisioning())
   {
     renderStandbyScreen();
   }
@@ -650,6 +660,7 @@ void roundControllerTick(unsigned long currentMillis)
 
   if (currentState == MENU)
   {
+    lastActivityTime = currentMillis;
     if (!menuTick(currentMillis))
     {
       resetToStandby(true);
@@ -769,6 +780,11 @@ void roundControllerTick(unsigned long currentMillis)
   switch (currentState)
   {
   case STANDBY:
+    if (networkIsProvisioning())
+    {
+      lastActivityTime = currentMillis;
+      break;
+    }
     // Let the operator establish idle state before assigning a match context.
     // Do not clear the outbox, context or button state (including menu chords).
     if (resetPressed)
@@ -996,6 +1012,7 @@ void roundControllerTick(unsigned long currentMillis)
 
 
   case FINISHED:
+    lastActivityTime = currentMillis;
     if (resetPressed)
     {
       resetHoldActive = true;
@@ -1158,7 +1175,6 @@ void roundControllerTick(unsigned long currentMillis)
     break;
 
   case MENU:
-    lastActivityTime = currentMillis;
     break;
   }
 }
@@ -1180,7 +1196,16 @@ bool roundControllerSetRoundMode(int mode)
     return false;
   }
   menuSetRoundMode(mode);
-  renderStandbyScreen();
+  lastActivityTime = millis();
+  if (screensaverActive)
+  {
+    screensaverActive = false;
+    displayExitScreensaver();
+  }
+  if (!networkIsProvisioning())
+  {
+    renderStandbyScreen();
+  }
   return true;
 }
 

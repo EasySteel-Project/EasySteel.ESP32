@@ -8,9 +8,10 @@
 #include "Preferences.h"
 
 extern void onSensorHitIdx(int);
-extern bool testServerConnected, testCommitAllowed, testBufferCanAccept;
+extern bool testServerConnected, testCommitAllowed, testBufferCanAccept, testProvisioning;
 extern int testCommitCount, testMissCount, testPenaltyCount;
 extern int testResetEventCount, testRoundEventCount;
+extern int testStandbyRenderCount, testScreensaverTickCount, testScreensaverExitCount;
 extern unsigned long testRawTime, testFinalTime;
 extern char testConfirmationTitle[64];
 static Button startButton(14), stopButton(12), resetButton(13);
@@ -47,9 +48,13 @@ void setUp()
   testServerConnected = true;
   testCommitAllowed = true;
   testBufferCanAccept = true;
+  testProvisioning = false;
   testCommitCount = 0;
   testResetEventCount = 0;
   testRoundEventCount = 0;
+  testStandbyRenderCount = 0;
+  testScreensaverTickCount = 0;
+  testScreensaverExitCount = 0;
   testConfirmationTitle[0] = '\0';
   remoteControlInit();
   roundControllerInit(buttons);
@@ -438,9 +443,77 @@ void test_maintenance_clear_requires_selection_and_can_be_cancelled()
   TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
 }
 
+void test_sensor_test_and_menu_exit_do_not_trigger_auto_standby()
+{
+  roundControllerSetScreensaverTimeout(2);
+  edge(stopButton, true); edge(resetButton, true);
+  tick(g_mockMillis + 1600);
+  edge(stopButton, false); edge(resetButton, false);
+  TEST_ASSERT_EQUAL(MENU, roundControllerGetState());
+
+  // Navigate to 4. Hardware-Test -> 1. Sensor-Matrix
+  for (int item = 0; item < 4; item++)
+  {
+    click(stopButton);
+  }
+  click(resetButton);
+  click(resetButton);
+
+  // Stay in Sensor-Matrix longer than the 2-minute Auto-Standby timeout
+  for (int minute = 0; minute < 3; minute++)
+  {
+    tick(g_mockMillis + 60000UL);
+  }
+  TEST_ASSERT_EQUAL(MENU, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, testScreensaverTickCount);
+
+  // Exit Sensor-Matrix -> Test Menu -> Main Menu -> Standby
+  holdReset();
+  holdReset();
+  holdReset();
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+
+  // Next tick in Standby must NOT immediately jump into Auto-Standby
+  tick(g_mockMillis + 1000UL);
+  TEST_ASSERT_EQUAL(0, testScreensaverTickCount);
+
+  // Only after a fresh 2-minute idle period in Standby should Auto-Standby activate
+  tick(g_mockMillis + 120000UL);
+  TEST_ASSERT_EQUAL(1, testScreensaverTickCount);
+}
+
+void test_ap_provisioning_from_menu_does_not_render_standby_or_screensaver()
+{
+  roundControllerSetScreensaverTimeout(2);
+  edge(stopButton, true); edge(resetButton, true);
+  tick(g_mockMillis + 1600);
+  edge(stopButton, false); edge(resetButton, false);
+
+  // Navigate to 3. Network -> item 8 (WLAN Setup (AP))
+  for (int item = 0; item < 3; item++)
+  {
+    click(stopButton);
+  }
+  click(resetButton);
+  for (int item = 0; item < 8; item++)
+  {
+    click(stopButton);
+  }
+  testStandbyRenderCount = 0;
+  click(resetButton);
+
+  TEST_ASSERT_TRUE(testProvisioning);
+  TEST_ASSERT_EQUAL(0, testStandbyRenderCount);
+  tick(g_mockMillis + 180000UL);
+  TEST_ASSERT_EQUAL(0, testStandbyRenderCount);
+  TEST_ASSERT_EQUAL(0, testScreensaverTickCount);
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_sensor_test_and_menu_exit_do_not_trigger_auto_standby);
+  RUN_TEST(test_ap_provisioning_from_menu_does_not_render_standby_or_screensaver);
   RUN_TEST(test_maintenance_clear_requires_selection_and_can_be_cancelled);
   RUN_TEST(test_releasing_discard_warning_keeps_result_and_allows_confirmation);
   RUN_TEST(test_menu_cancel_restores_all_values_and_language_preview);

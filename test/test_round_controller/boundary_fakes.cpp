@@ -6,7 +6,11 @@
 bool displayInit() { return true; }
 void displayUpdate(const char *line1, const char *line2) {}
 void displayUpdateBigTime(const char *label, const char *numStr, const char *suffix, float progress, int penaltyCount) {}
-void displayUpdateStandby(const char *deviceName, const char *stageName, unsigned long lastTimeMs, int penaltyCount, bool serverConnected, int targetCount, int roundMode, const char *outboxStatus) {}
+int testStandbyRenderCount = 0;
+int testScreensaverTickCount = 0;
+int testScreensaverExitCount = 0;
+bool testProvisioning = false;
+void displayUpdateStandby(const char *deviceName, const char *stageName, unsigned long lastTimeMs, int penaltyCount, bool serverConnected, int targetCount, int roundMode, const char *outboxStatus) { testStandbyRenderCount++; }
 void displayUpdateRunning(const char *timeStr, float progress, const bool hitMask[5], int targetCount) {}
 void displayUpdateFinished(const char *timeStr, int penaltyCount, const bool hitMask[5], int targetCount, const char *footer) {}
 void displayUpdateSplitDetail(int hitIndex, int totalHits, int targetId, const char *splitTimeStr, const char *deltaStr, int penaltyCount) {}
@@ -21,8 +25,8 @@ void displayUpdateConfirmation(const char *title, const char *line1, const char 
 }
 void displayUpdateSensorMatrix(const bool hitTargets[5], int lastHitIndex) {}
 void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceName, const char *ip, const char *mac, unsigned long uptimeSec) {}
-void displayScreensaverTick(unsigned long currentMillis, const char *deviceName, bool isConnected) {}
-void displayExitScreensaver() {}
+void displayScreensaverTick(unsigned long currentMillis, const char *deviceName, bool isConnected) { testScreensaverTickCount++; }
+void displayExitScreensaver() { testScreensaverExitCount++; }
 
 bool testServerConnected = false;
 bool testCommitAllowed = true;
@@ -34,7 +38,7 @@ unsigned long testRawTime = 0;
 unsigned long testFinalTime = 0;
 int testMissCount = 0;
 int testPenaltyCount = 0;
-bool networkIsProvisioning() { return false; }
+bool networkIsProvisioning() { return testProvisioning; }
 bool networkIsWiFiConnected() { return true; }
 bool networkIsServerConnected() { return testServerConnected; }
 void networkSendEvent(const char* event, int, unsigned long) {
@@ -56,7 +60,7 @@ String networkGetSSID() { return "Test"; }
 String networkGetLocalIP() { return "127.0.0.1"; }
 uint16_t networkGetTCPPort() { return 53421; }
 bool networkReconnectWiFi(Button*) { return false; }
-void networkStartAPMode() {}
+void networkStartAPMode() { testProvisioning = true; }
 void networkStartWPS() {}
 void networkResetCredentials() {}
 bool offlineBufferCanAccept() { return testBufferCanAccept; }
