@@ -189,7 +189,7 @@ After receiving `online`, RangeControl immediately sends a ping and repeats it e
 {"protocolVersion":1,"event":"ping","sequence":42}
 ```
 
-`sequence` is an unsigned integer in the range `1`–`4294967295`. RangeControl has at most one ping outstanding. The ESP32 accepts only a strictly newer sequence, using unsigned 32-bit rollover arithmetic, and responds without blocking the round controller:
+`sequence` is an unsigned integer in the range `1`–`4294967295`. RangeControl tracks outstanding pings for less than 30 seconds. A matching pong retires that ping and all earlier ones in send order. The ESP32 accepts only a strictly newer sequence, using unsigned 32-bit rollover arithmetic, and responds without blocking the round controller:
 
 ```json
 {"protocolVersion":1,"deviceId":"EasySteel_6134","deviceName":"Lane 1","event":"pong","timeMs":0,"targetCount":5,"sequence":42}
@@ -197,7 +197,7 @@ After receiving `online`, RangeControl immediately sends a ping and repeats it e
 
 The ESP32 keeps the newest unsent `pong` in a reserved slot. If a previous response has already started transmission, it finishes that frame before sending the newest response. RangeControl measures application-level RTT from the completed ping write to the matching pong receipt. Duplicate, stale, unmatched, and zero sequences are ignored and do not refresh liveness.
 
-If three consecutive pings receive no matching pong, or 30 seconds pass without a valid pong, RangeControl closes the connection. The ESP32 closes a ready connection if it receives no valid server ping for 30 seconds. Neither endpoint attempts a new connection while a round is active.
+RangeControl closes the connection after 30 seconds without a valid pong. The ESP32 closes a ready connection if it receives no valid server ping for 30 seconds. TCP reconnects are allowed in Standby, in the menu and while awaiting confirmation of an existing match result. Timing and local results remain isolated from new connections.
 
 ### Display-only match context
 

@@ -398,7 +398,7 @@ void tcpClientTick(
     }
     resetPendingTransmission();
 
-    if (!roundControllerIsIdle())
+    if (!tcpReconnectAllowed(roundControllerGetState(), roundControllerIsMatchActive()))
     {
       connectAttempt.cancel();
       return;
@@ -478,7 +478,7 @@ void tcpClientTick(
   if (protocolSessionState == ProtocolSessionState::Ready &&
       currentMillis - lastServerPingMs >= SERVER_PING_TIMEOUT_MS)
   {
-    Serial.println("[TCP] Server ping timeout; reconnecting when idle");
+    Serial.println("[TCP] Server ping timeout; scheduling reconnect");
     tcpClient.stop();
     resetPendingTransmission();
     return;

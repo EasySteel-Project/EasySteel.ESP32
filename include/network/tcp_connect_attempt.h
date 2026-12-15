@@ -1,6 +1,13 @@
 #pragma once
 
 #include <cstdint>
+#include "round_state.h"
+
+// A new connection must never turn a completed local attempt into an official result.
+inline bool tcpReconnectAllowed(State state, bool matchActive)
+{
+  return state == STANDBY || state == MENU || (state == FINISHED && matchActive);
+}
 
 // Socket operations must return immediately. Ownership transfers only on success.
 template <typename Socket>

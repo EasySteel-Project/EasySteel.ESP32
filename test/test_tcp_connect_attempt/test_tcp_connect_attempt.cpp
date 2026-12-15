@@ -102,9 +102,21 @@ void test_timeout_survives_millis_rollover()
   TEST_ASSERT_EQUAL_INT(1, FakeSocket::closes);
 }
 
+void test_reconnect_preserves_active_timing_and_local_results()
+{
+  TEST_ASSERT_TRUE(tcpReconnectAllowed(STANDBY, false));
+  TEST_ASSERT_TRUE(tcpReconnectAllowed(MENU, false));
+  TEST_ASSERT_TRUE(tcpReconnectAllowed(FINISHED, true));
+  TEST_ASSERT_FALSE(tcpReconnectAllowed(FINISHED, false));
+  TEST_ASSERT_FALSE(tcpReconnectAllowed(DELAY, true));
+  TEST_ASSERT_FALSE(tcpReconnectAllowed(RUNNING, true));
+  TEST_ASSERT_FALSE(tcpReconnectAllowed(FALSE_START, true));
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_reconnect_preserves_active_timing_and_local_results);
   RUN_TEST(test_pending_connection_times_out_without_repeated_open_or_wait);
   RUN_TEST(test_success_transfers_socket_ownership_exactly_once);
   RUN_TEST(test_connection_can_recover_after_delayed_handshake);
