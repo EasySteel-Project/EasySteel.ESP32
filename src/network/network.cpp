@@ -11,6 +11,7 @@
 #include <WiFi.h>
 
 static bool provisioning = false;
+static bool stationStartupPending = false;
 static String deviceName;
 static String serverIP;
 static String chipId;
@@ -21,6 +22,26 @@ static uint16_t tcpPort = DEFAULT_TCP_PORT;
 bool networkIsProvisioning()
 {
   return provisioning;
+}
+
+static void startStationServices()
+{
+  stationStartupPending = false;
+  webServerInitSTA(deviceName, serverIP, tcpPort, apPassword);
+  tcpClientInit();
+}
+
+static bool connectStation(const String& ssid, const String& pass, Button* abortBtn)
+{
+  provisioning = false;
+  const WifiConnectResult result = wifiManagerTryConnect(ssid, pass, deviceName, abortBtn);
+  stationStartupPending = result == WifiConnectResult::RetryPending;
+  if (result == WifiConnectResult::Connected)
+  {
+    startStationServices();
+    return true;
+  }
+  return false;
 }
 
 void networkInit(Button *abortBtn)
@@ -43,20 +64,10 @@ void networkInit(Button *abortBtn)
   String ssid, pass;
   if (storageLoadWiFi(ssid, pass))
   {
-    // Attempt connecting to the saved Wi-Fi network in Station (STA) mode
-    if (wifiManagerTryConnect(ssid, pass, deviceName, abortBtn))
+    if (connectStation(ssid, pass, abortBtn))
     {
-      provisioning = false;
-      webServerInitSTA(deviceName, serverIP, tcpPort, apPassword);
-      tcpClientInit();
       displayUpdate(deviceName.c_str(), WiFi.localIP().toString().c_str());
-      return;
     }
-
-    // Saved WiFi unreachable or user skipped -> enter Offline Standby directly (no AP hotspot!)
-    Serial.println("[NETWORK] Saved WiFi unreachable/skipped -> Entering Offline Standby");
-    provisioning = false;
-    WiFi.mode(WIFI_OFF);
     return;
   }
 
@@ -75,20 +86,16 @@ bool networkReconnectWiFi(Button *abortBtn)
     return false;
   }
 
-  if (wifiManagerTryConnect(ssid, pass, deviceName, abortBtn))
-  {
-    provisioning = false;
-    webServerInitSTA(deviceName, serverIP, tcpPort, apPassword);
-    tcpClientInit();
-    return true;
-  }
-
-  return false;
+  if (wifiManagerIsConnected() && !stationStartupPending) { return true; }
+  tcpClientDisconnect();
+  webServerStop();
+  return connectStation(ssid, pass, abortBtn);
 }
 
 void networkStartAPMode()
 {
   if (apPassword.length() == 0) { return; }
+  stationStartupPending = false;
   provisioning = true;
   wifiManagerStartAP(chipId, apPassword);
   webServerInitAP(deviceName, apPassword);
@@ -99,15 +106,21 @@ void networkTick(unsigned long currentMillis)
 {
   const State roundState = roundControllerGetState();
   offlineBufferTick(roundState == STANDBY || roundState == FINISHED);
-  bool wpsPending = webServerCheckAndClearWpsPending();
-  wifiManagerTick(currentMillis, provisioning, wpsPending, chipId, apPassword);
+  wifiManagerTick(currentMillis, provisioning, webServerCheckAndClearWpsPending(), chipId, apPassword);
+  if (stationStartupPending && roundControllerIsIdle() && wifiManagerIsConnected())
+  {
+    startStationServices();
+  }
   webServerTick();
-  tcpClientTick(currentMillis, provisioning, serverIP, tcpPort, chipId, deviceName);
+  const bool stationUnavailable = provisioning || stationStartupPending || !wifiManagerIsConnected();
+  tcpClientTick(currentMillis, stationUnavailable, serverIP, tcpPort, chipId, deviceName);
   remoteControlSetPcConnected(networkIsServerConnected());
 }
 
 void networkStartWPS()
 {
+  stationStartupPending = false;
+  provisioning = true;
   wifiManagerStartWPS();
 }
 

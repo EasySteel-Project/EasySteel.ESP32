@@ -7,7 +7,7 @@
 void tcpClientInit();
 
 /// Periodic tick to handle TCP connection retries and heartbeats.
-void tcpClientTick(unsigned long currentMillis, bool provisioning, const String& serverIP, uint16_t tcpPort, const String& chipId, const String& deviceName);
+void tcpClientTick(unsigned long currentMillis, bool stationUnavailable, const String& serverIP, uint16_t tcpPort, const String& chipId, const String& deviceName);
 
 /// Send a best-effort JSON event to the external timing server.
 void tcpClientSendEvent(const String& chipId, const String& deviceName, bool provisioning, const char *event, int target, unsigned long timeMs);

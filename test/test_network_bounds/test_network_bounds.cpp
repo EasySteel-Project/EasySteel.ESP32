@@ -94,9 +94,24 @@ void test_wifi_reconnect_policy_throttles_respects_idle_and_survives_rollover()
   TEST_ASSERT_TRUE(policy.shouldAttemptReconnect(25000, false, true));
 }
 
+#include "wps_start.h"
+
+void test_wps_start_errors_recover_without_waiting_for_driver_event()
+{
+  for (int failure = 0; failure <= 2; ++failure)
+  {
+    bool started = false, recovered = false;
+    startWpsOrRecover([&] { return failure != 1; },
+      [&] { started = true; return failure != 2; }, [&] { recovered = true; });
+    TEST_ASSERT_EQUAL(failure != 1, started);
+    TEST_ASSERT_EQUAL(failure != 0, recovered);
+  }
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_wps_start_errors_recover_without_waiting_for_driver_event);
   RUN_TEST(test_devices_with_identical_suffix_have_distinct_ids);
   RUN_TEST(test_delayed_negotiation_survives_rollover_and_still_times_out);
   RUN_TEST(test_wifi_reconnect_policy_throttles_respects_idle_and_survives_rollover);

@@ -10,12 +10,10 @@ void wifiManagerStartAP(const String& chipId, const String& apPassword);
 
 class Button;
 
-/// Try connecting to saved WiFi network. Returns true if connected.
-bool wifiManagerTryConnect(const String& ssid, const String& pass, const String& hostname = "", Button* abortBtn = nullptr);
+enum class WifiConnectResult { Connected, RetryPending, Cancelled };
 
-
-/// Start Station (STA) mode.
-void wifiManagerStartSTA();
+/// Only an explicit cancellation disables background retries.
+WifiConnectResult wifiManagerTryConnect(const String& ssid, const String& pass, const String& hostname, Button* abortBtn);
 
 /// Start WPS push-button pairing.
 void wifiManagerStartWPS();
@@ -24,7 +22,7 @@ void wifiManagerStartWPS();
 void wifiManagerTick(
   unsigned long currentMillis,
   const bool& provisioning,
-  bool& wpsPending,
+  bool wpsPending,
   const String& chipId,
   const String& apPassword);
 

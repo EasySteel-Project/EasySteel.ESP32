@@ -879,7 +879,14 @@ static void registerRoutes()
 
 void webServerStop()
 {
-  serving.store(false);
+  if (serving.exchange(false) && !apMode.load()) { ArduinoOTA.end(); }
+  wpsPending = false;
+  scanRequested = false;
+  if (scanRunning && WiFi.scanComplete() != WIFI_SCAN_RUNNING)
+  {
+    WiFi.scanDelete();
+    scanRunning = false;
+  }
   generation.fetch_add(1);
   server.end();
 }
@@ -944,7 +951,7 @@ bool webServerMaintenanceActive()
 
 static void scanTick()
 {
-  if (!apMode.load()) { return; }
+  if (!serving.load() || !apMode.load()) { return; }
   if (scanRequested && !scanRunning)
   {
     scanRequested = false;

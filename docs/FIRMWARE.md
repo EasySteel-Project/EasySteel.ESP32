@@ -141,9 +141,11 @@ The main loop drains events chronologically and handles LEDs, buzzer patterns, d
 
 ### Operational Modes
 
-- **STA:** Connects to the configured LAN, serves the authenticated web settings portal, and connects to the desktop TCP server.
-- **AP+STA Provisioning:** If no valid credentials exist, starts `EasySteel_XXXX` SoftAP with Captive Portal and background Wi-Fi scanning.
-- **Offline:** The user can switch to standalone offline mode by pressing Stop during connection or after the boot grace period in provisioning.
+- **STA** uses saved credentials. If the router is unavailable for 10 seconds at boot, the timer enters Standby and keeps Wi-Fi enabled. The firmware schedules retries in Standby outside maintenance. Once the device has an IPv4 address, it starts the web portal and TCP client. An existing association gets 20 seconds to obtain an address before a forced reconnect.
+- **AP+STA provisioning** starts the `EasySteel_XXXX` setup portal when no credentials are stored or the user selects Wi-Fi setup. WPS allows up to 120 seconds for pairing and another 20 seconds for an IP address. Failure returns to the portal and preserves the previous credentials.
+- **Manual offline mode** disables Wi-Fi and scheduled retries until the next manual connection or reboot. Press Stop during a connection attempt or exit setup to enter this mode. Exiting setup also cancels pending and active WPS requests.
+
+The serial log distinguishes a WLAN disconnect (`[WIFI] Disconnected` with the driver reason), an IP timeout, and a TCP heartbeat timeout. The firmware disables Arduino's recurring auto-reconnect. The bundled Arduino core can still retry the first unintentional disconnect once.
 
 The default TCP port is `53421`. Event framing and delivery semantics are detailed in [PROTOCOL.md](PROTOCOL.md).
 
@@ -207,9 +209,12 @@ Holding the Reset button for 2.0 seconds during boot clears Wi-Fi credentials on
 | `SENSOR_DEBOUNCE_DELAY_MS` | 50 ms | `config.h` |
 | `GLOBAL_CROSSTALK_LIMIT_MS` | 25 ms | `config.h` |
 | `MENU_HOLD_MS` | 1,500 ms | `config.h` |
-| `WIFI_CONNECT_TIMEOUT_MS` | 4,000 ms | `config.h` |
+| `WIFI_CONNECT_TIMEOUT_MS` | 10,000 ms | `config.h` |
+| Wi-Fi retry interval | 5,000 ms minimum, only in Standby outside maintenance | `wifi_manager.cpp`, `wifi_reconnect_policy.h` |
+| `IP_TIMEOUT_MS` | 20,000 ms | `wifi_manager.cpp` |
+| `WPS_PAIRING_TIMEOUT_MS` | 120,000 ms | `wifi_manager.cpp` |
 | Heartbeat Interval | 10,000 ms | [`tcp_client.cpp`](../src/network/tcp_client.cpp) |
-| Reconnect Retry | 3,000 ms, only in STANDBY; non-blocking attempt expires after 3,000 ms | `tcp_client.cpp`, `tcp_connect_attempt.h` |
+| TCP reconnect retry | 3,000 ms, only in STANDBY. Non-blocking attempts expire after 3,000 ms. | `tcp_client.cpp`, `tcp_connect_attempt.h` |
 
 ## 9. Build & Quality Assurance
 

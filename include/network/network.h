@@ -2,7 +2,7 @@
 
 #include "config.h"
 
-/// True if ESP32 is in provisioning (AP) mode.
+/// True while the setup portal or WPS owns the device.
 bool networkIsProvisioning();
 
 /// True if WiFi is currently connected in STA mode.

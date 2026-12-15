@@ -773,6 +773,8 @@ bool menuTick(unsigned long currentMillis)
         {
           networkStartWPS();
           buzzerPlay(BuzzerPattern::Confirm, millis());
+          menuActive = false;
+          return false;
         }
         else if (netItemIndex == 10) // WLAN loeschen
         {
