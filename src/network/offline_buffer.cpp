@@ -27,6 +27,7 @@ static size_t backupHead = 0;
 static size_t backupTail = 0;
 static size_t backupCount = 0;
 static bool storageReady = false;
+static bool otaCompatibleEmpty = false;
 static bool storageError = false;
 
 // Fixed-width little-endian format, independent of struct padding or host ABI.
@@ -36,7 +37,7 @@ static constexpr size_t SNAPSHOT_RUN_BYTES = LEGACY_RUN_BYTES + 4 + TCP_MAX_RESU
 static constexpr size_t SNAPSHOT_BYTES = SNAPSHOT_HEADER_BYTES + BACKUP_BUFFER_SIZE * SNAPSHOT_RUN_BYTES;
 static uint8_t snapshot[SNAPSHOT_BYTES];
 static constexpr uint32_t SNAPSHOT_MAGIC = 0x424f5345; // ESOB
-static constexpr uint32_t SNAPSHOT_VERSION = 2;
+static constexpr uint32_t SNAPSHOT_VERSION = 3;
 
 static void writeUint32(uint8_t *bytes, uint32_t value)
 {
@@ -56,7 +57,7 @@ static uint32_t readUint32(const uint8_t *bytes)
   return value;
 }
 
-static uint32_t snapshotChecksum(size_t length = SNAPSHOT_BYTES)
+static uint32_t snapshotChecksum(size_t length)
 {
   uint32_t crc = 0xffffffffU;
   for (size_t index = 0; index < length; index++)
@@ -143,13 +144,17 @@ static bool decodeRun(const uint8_t *bytes, BufferedRun& run, bool legacy)
   return true;
 }
 
-static bool persistSnapshot(const BufferedRun *appended = nullptr, size_t skipped = 0)
+static bool persistSnapshot(const BufferedRun *appended = nullptr, size_t skipped = 0, bool prepareOta = false)
 {
-  memset(snapshot, 0, sizeof(snapshot));
-  writeUint32(snapshot, SNAPSHOT_MAGIC);
-  writeUint32(snapshot + 4, SNAPSHOT_VERSION);
   const size_t retained = backupCount - skipped;
-  writeUint32(snapshot + 8, static_cast<uint32_t>(retained + (appended ? 1 : 0)));
+  const size_t count = retained + (appended ? 1 : 0);
+  // All supported readers accept an empty fixed-size version 1 snapshot.
+  const size_t length = prepareOta ? SNAPSHOT_HEADER_BYTES + BACKUP_BUFFER_SIZE * LEGACY_RUN_BYTES
+                                   : SNAPSHOT_HEADER_BYTES + count * SNAPSHOT_RUN_BYTES;
+  memset(snapshot, 0, length);
+  writeUint32(snapshot, SNAPSHOT_MAGIC);
+  writeUint32(snapshot + 4, prepareOta ? 1 : SNAPSHOT_VERSION);
+  writeUint32(snapshot + 8, static_cast<uint32_t>(count));
   for (size_t index = 0; index < retained; index++)
   {
     encodeRun(snapshot + SNAPSHOT_HEADER_BYTES + index * SNAPSHOT_RUN_BYTES,
@@ -159,18 +164,20 @@ static bool persistSnapshot(const BufferedRun *appended = nullptr, size_t skippe
   {
     encodeRun(snapshot + SNAPSHOT_HEADER_BYTES + retained * SNAPSHOT_RUN_BYTES, *appended);
   }
-  writeUint32(snapshot + 12, snapshotChecksum());
-  if (!outboxStorageWrite(snapshot, sizeof(snapshot)))
+  writeUint32(snapshot + 12, snapshotChecksum(length));
+  if (!outboxStorageWrite(snapshot, length))
   {
     storageError = true;
     Serial.println("[OUTBOX] Storage commit failed; official admission blocked until restart");
     return false;
   }
+  otaCompatibleEmpty = prepareOta;
   return true;
 }
 
 bool offlineBufferInit()
 {
+  otaCompatibleEmpty = false;
   backupHead = 0;
   backupTail = 0;
   backupCount = 0;
@@ -183,16 +190,24 @@ bool offlineBufferInit()
     storageReady = persistSnapshot();
     return storageReady;
   }
-  const bool legacy = readUint32(snapshot + 4) == 1;
-  const size_t runBytes = legacy ? LEGACY_RUN_BYTES : SNAPSHOT_RUN_BYTES;
-  if (loaded != OutboxStorageReadResult::Loaded || length != SNAPSHOT_HEADER_BYTES + BACKUP_BUFFER_SIZE * runBytes ||
-      readUint32(snapshot) != SNAPSHOT_MAGIC || (!legacy && readUint32(snapshot + 4) != SNAPSHOT_VERSION) ||
-      readUint32(snapshot + 8) > BACKUP_BUFFER_SIZE || readUint32(snapshot + 12) != snapshotChecksum(length))
+  if (loaded != OutboxStorageReadResult::Loaded || length < SNAPSHOT_HEADER_BYTES ||
+      readUint32(snapshot) != SNAPSHOT_MAGIC)
   {
     storageError = true;
     return false;
   }
+  const uint32_t version = readUint32(snapshot + 4);
   const size_t count = readUint32(snapshot + 8);
+  const bool legacy = version == 1;
+  const size_t runBytes = legacy ? LEGACY_RUN_BYTES : SNAPSHOT_RUN_BYTES;
+  // Versions 1 and 2 reserved space for every slot, even in an empty queue.
+  const size_t slots = version == SNAPSHOT_VERSION ? count : BACKUP_BUFFER_SIZE;
+  if ((!legacy && version != 2 && version != SNAPSHOT_VERSION) || count > BACKUP_BUFFER_SIZE ||
+      length != SNAPSHOT_HEADER_BYTES + slots * runBytes || readUint32(snapshot + 12) != snapshotChecksum(length))
+  {
+    storageError = true;
+    return false;
+  }
   for (size_t index = 0; index < count; index++)
   {
     if (!decodeRun(snapshot + SNAPSHOT_HEADER_BYTES + index * runBytes, backupBuffer[index], legacy))
@@ -202,6 +217,7 @@ bool offlineBufferInit()
     }
   }
   backupCount = count;
+  otaCompatibleEmpty = legacy && count == 0;
   backupHead = count % BACKUP_BUFFER_SIZE;
   storageReady = true;
   return true;
@@ -367,6 +383,12 @@ bool offlineBufferHasStorageError()
   return !storageReady || storageError;
 }
 
+bool offlineBufferPrepareOta()
+{
+  return storageReady && !storageError && backupCount == 0 &&
+    (otaCompatibleEmpty || persistSnapshot(nullptr, 0, true));
+}
+
 void offlineBufferMarkAllUnsent()
 {
   for (size_t index = 0; index < backupCount; index++)
@@ -394,6 +416,7 @@ bool offlineBufferClear()
   backupHead = 0;
   backupTail = 0;
   backupCount = 0;
+  storageReady = true;
   storageError = false;
   memset(backupBuffer, 0, sizeof(backupBuffer));
   return true;

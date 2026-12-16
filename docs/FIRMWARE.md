@@ -68,6 +68,7 @@ stateDiagram-v2
 ### DELAY and FALSE_START
 
 - Total delay comprises an optional configurable **Preparation Delay** (0–30 s, default disabled/0 s) followed by the standard random standby window (1.0–4.0 s).
+- Standby shows the configured preparation time as `+Ns` when enabled. The buzzer clicks at the beginning of preparation and then at 200 ms intervals. No further clicks are scheduled during the random window.
 - During the Preparation Delay, the device display and phone dashboard count down remaining seconds ("Start in X s..."), and spurious target vibrations or movement are cleanly discarded so the shooter can assume the "Ready" position without risk of a false start.
 - When the preparation countdown reaches 0, the target sensors are cleanly reset and armed for the random standby window ("STANDBY / Wait for beep...").
 - Any sensor hit before the start beep triggers `FALSE_START`, plays an alert tone, and shows `FALSE START` on the display.
@@ -177,8 +178,8 @@ The dashboard exposes Start in `STANDBY` and `FINISHED`, Stop in `DELAY` and `RU
 - In Station mode, settings and browser OTA require HTTP Basic Authentication (`admin` + device password). The password is generated from the ESP32 RNG with the radio enabled and persisted in `security/password`. It is also used for the SoftAP and Arduino OTA. View it on the physical device under Network > Password; hold Reset to return. Wi-Fi and device-setting resets preserve it.
 - Upgrading from MAC-derived credentials generates a new 16-character random hexadecimal password on first boot. The previous password stops working after that boot. If credential storage cannot be opened, committed, or validated, network administration remains disabled; no temporary or predictable fallback password is used.
 - Solo Training control requires physical four-digit PIN release plus a strong volatile session token; the token is accepted from exactly one phone and is never stored in NVS.
-- OTA updates are processed strictly when the round controller is in `STANDBY`.
-- Task Watchdog and sensor interrupts are safely disabled during flash writes and restored on every exit and error path.
+- OTA requires an idle controller in `STANDBY` and an empty, healthy result outbox. [OTA preparation](PROTOCOL.md#firmware-package-and-desktop-ota) ensures older firmware can read the empty outbox and Wi-Fi settings.
+- The update handler restores the task watchdog after completion or failure. Sensor interrupts remain disabled in Standby until the controller starts the next countdown.
 
 Basic authentication is intended for a trusted range network. Signed binaries are recommended for high-security environments.
 
@@ -186,7 +187,8 @@ Basic authentication is intended for a trusted range network. Signed binaries ar
 
 | Namespace | Key | Description |
 |---|---|---|
-| `wifi` | `ssid`, `pass` | Wi-Fi network credentials |
+| `wifi` | `credentials` | One record containing the SSID byte length, SSID and password. New settings replace the pair in one commit. |
+| `wifi` | `ssid`, `pass` | Legacy keys used when `credentials` is absent. OTA preparation writes and verifies these keys before removing the combined record. |
 | `device` | `name`, `serverIp`, `port` | Device name and desktop TCP endpoint |
 | `easysteel` | `targets` | Configured target plate count |
 | `easysteel` | `require_all` | Legacy setting; no longer used by the controller |

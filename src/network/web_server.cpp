@@ -3,6 +3,7 @@
 #include "training_page.h"
 #include "remote_control.h"
 #include "storage.h"
+#include "offline_buffer.h"
 #include "display.h"
 #include "tcp_client.h"
 #include "network.h"
@@ -289,7 +290,11 @@ static void handleSaveWifi()
     return;
   }
 
-  storageSaveWiFi(ssid, pass);
+  if (!storageSaveWiFi(ssid, pass))
+  {
+    activeRequest->send(500, "text/plain", STR_OUTBOX_STORAGE_ERROR);
+    return;
+  }
 
   sendSuccessPage(STR_WEB_WIFI_RESTART_MESSAGE);
 
@@ -927,6 +932,11 @@ void webServerInitSTA(String &deviceName, String &serverIP, uint16_t &tcpPort, c
   ArduinoOTA.setHostname(deviceName.c_str());
   ArduinoOTA.setPassword(apPassword.c_str());
   ArduinoOTA.onStart([]() {
+    if (!offlineBufferPrepareOta() || !storagePrepareWiFiForOta())
+    {
+      Update.abort();
+      return;
+    }
     maintenanceActive.store(true);
     remoteControlDisable();
     watchdogDisable();
@@ -1065,6 +1075,15 @@ void webServerTick()
         {
           std::unique_lock<std::mutex> lock(updateMutex, std::try_to_lock);
           if (!lock.owns_lock()) { sendJsonError(503, STR_WEB_API_COMMAND_BUSY, true); break; }
+          if (offlineBufferGetCount() != 0)
+          {
+            char pending[64];
+            snprintf(pending, sizeof(pending), STR_OUTBOX_PENDING_FORMAT,
+              static_cast<unsigned int>(offlineBufferGetCount()), static_cast<unsigned int>(OFFLINE_BUFFER_CAPACITY));
+            sendJsonError(409, pending, true);
+            break;
+          }
+          if (!offlineBufferPrepareOta() || !storagePrepareWiFiForOta()) { sendJsonError(503, STR_OUTBOX_STORAGE_ERROR, true); break; }
           remoteControlDisable();
           sensorIsrDisable();
           WiFi.setSleep(false);
@@ -1089,7 +1108,8 @@ void webServerTick()
     job->ready.store(true);
     activeRequest = nullptr;
   }
-  if (serving.load() && !apMode.load() && !webServerMaintenanceActive() && roundControllerIsIdle())
+  if (serving.load() && !apMode.load() && !webServerMaintenanceActive() && roundControllerIsIdle() &&
+      offlineBufferGetCount() == 0 && !offlineBufferHasStorageError())
   {
     ArduinoOTA.handle();
   }

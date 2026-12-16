@@ -218,7 +218,12 @@ static void tickWps(WpsState state, uint32_t now)
   if (state == WpsState::AwaitIp && stationHasIp())
   {
     wpsState.store(WpsState::Off);
-    storageSaveWiFi(WiFi.SSID(), WiFi.psk());
+    if (!storageSaveWiFi(WiFi.SSID(), WiFi.psk()))
+    {
+      networkStartAPMode();
+      displayUpdate(STR_WLAN_ERROR, STR_OUTBOX_STORAGE_ERROR);
+      return;
+    }
     displayUpdate(STR_SAVED, STR_RESTARTING);
     Serial.println("[WIFI] WPS credentials saved. Restarting...");
     delay(2000);

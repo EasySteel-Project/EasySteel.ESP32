@@ -9,6 +9,8 @@ class Preferences
 public:
   bool begin(const char* name, bool = false) { name_ = name; return true; }
   void end() { name_.clear(); }
+  bool isKey(const char* key) { return store()[name_].count(key) != 0; }
+  bool remove(const char* key) { return store()[name_].erase(key) != 0; }
   void clear() { store()[name_].clear(); }
   String getString(const char* key, const String& fallback = "")
   {

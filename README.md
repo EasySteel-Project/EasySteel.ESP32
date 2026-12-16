@@ -119,14 +119,14 @@ The result outbox holds at most 20 entries in a versioned, CRC-checked NVS snaps
 
 Capabilities and acknowledgements affect delivery only. They never transfer round control to the server.
 
-Live events use a bounded static queue. The network tick performs at most one non-blocking socket write per iteration. NVS commits occur at boot, at physical confirmation in `FINISHED`, or while retiring ACKed results in `STANDBY`/`FINISHED`; active rounds never write the outbox to flash. A restart before an ACK is durably retired can replay an already-stored result, so the server must still handle duplicates idempotently. Flash failure, partition erasure, and power loss before a successful confirmation commit remain outside the recovery guarantee; hardware power-cut qualification is required.
+Live events use a bounded static queue. The network tick performs at most one non-blocking socket write per iteration. The outbox can commit to NVS at initialization, at physical confirmation in `FINISHED`, when retiring ACKed results in `STANDBY` or `FINISHED`, during OTA preparation or after a confirmed manual clear. Active rounds never write the outbox to flash. A restart before an ACK is durably retired can replay an already-stored result, so the server must still handle duplicates idempotently. Flash failure, partition erasure, and power loss before a successful confirmation commit remain outside the recovery guarantee. Host tests do not replace hardware power-cut qualification.
 
 ## Web and OTA security
 
 - The provisioning portal is available only on the password-protected device access point.
 - Browser OTA is disabled during provisioning.
 - Settings and browser OTA in station mode use HTTP Basic authentication: user `admin` and the random device password shown during provisioning or under Network > Password on the physical device. Arduino OTA uses the same password. On the first boot after upgrading from MAC-derived credentials, a new password is generated and retained across Wi-Fi/settings resets.
-- OTA is processed only while the round controller is idle.
+- OTA requires an idle controller and an empty, healthy outbox. [OTA preparation](docs/PROTOCOL.md#firmware-package-and-desktop-ota) preserves compatibility with earlier outbox and Wi-Fi formats. USB flashing skips this step.
 - OTA failure and abort paths restore the watchdog state.
 
 Basic authentication is intended for a trusted range LAN. Signed firmware is recommended for deployments with stronger security requirements.

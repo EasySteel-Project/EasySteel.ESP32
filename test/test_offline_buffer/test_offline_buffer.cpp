@@ -269,6 +269,29 @@ void test_ack_never_writes_flash_during_an_active_round(void)
     TEST_ASSERT_EQUAL_UINT32(0, offlineBufferGetCount());
 }
 
+void test_ota_requires_durable_empty_legacy_snapshot()
+{
+    TEST_ASSERT_TRUE(pushRun("pending", 1000, 1000, 0, 0));
+    const auto pending = mockNvs().durable;
+    TEST_ASSERT_FALSE(offlineBufferPrepareOta());
+    TEST_ASSERT_TRUE(pending == mockNvs().durable);
+    acknowledgeOldest();
+    TEST_ASSERT_FALSE(offlineBufferPrepareOta());
+    offlineBufferTick(true);
+    mockNvs().failWrite = true;
+    TEST_ASSERT_FALSE(offlineBufferPrepareOta());
+    mockNvs().failWrite = false;
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    TEST_ASSERT_TRUE(offlineBufferPrepareOta());
+    TEST_ASSERT_EQUAL_UINT32(2036, mockNvs().durable.size());
+    TEST_ASSERT_EQUAL_UINT32(1, readUint32(mockNvs().durable.data() + 4));
+    TEST_ASSERT_EQUAL_UINT32(0, readUint32(mockNvs().durable.data() + 8));
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    const unsigned int writes = mockNvs().writes;
+    TEST_ASSERT_TRUE(offlineBufferPrepareOta());
+    TEST_ASSERT_EQUAL_UINT32(writes, mockNvs().writes);
+}
+
 void test_power_loss_before_ack_cleanup_replays_instead_of_losing_result(void)
 {
     TEST_ASSERT_TRUE(pushRun("run-1", 1000, 1000, 0, 0));
@@ -394,6 +417,20 @@ void test_read_and_open_failures_do_not_create_an_empty_outbox(void)
     TEST_ASSERT_EQUAL_UINT32(1, offlineBufferGetCount());
 }
 
+void test_confirmed_clear_recovers_after_corrupt_snapshot(void)
+{
+    mockNvs().durable = {0xff};
+    TEST_ASSERT_FALSE(offlineBufferInit());
+    TEST_ASSERT_FALSE(offlineBufferCanAccept());
+    TEST_ASSERT_TRUE(offlineBufferClear());
+    TEST_ASSERT_FALSE(offlineBufferHasStorageError());
+    TEST_ASSERT_TRUE(pushRun("after-clear", 1000, 1000, 0, 0));
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    BufferedRunData run = {};
+    TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
+    TEST_ASSERT_EQUAL_STRING("after-clear", run.runId);
+}
+
 void test_ring_wrap_restores_fifo_order(void)
 {
     for (int index = 0; index < 38; index++)
@@ -485,6 +522,60 @@ void test_legacy_snapshot_keeps_results_without_inventing_hits(void)
     TEST_ASSERT_EQUAL_UINT32(2, offlineBufferGetCount());
 }
 
+void test_fixed_snapshots_upgrade_only_on_next_commit(void)
+{
+    for (uint32_t version : {1U, 2U})
+    {
+        // Historical wire offsets and precomputed CRCs are independent of the current writer.
+        std::vector<uint8_t> original(version == 1 ? 2036 : 4676, 0);
+        memcpy(original.data(), "ESOB", 4);
+        original[4] = version;
+        original[8] = 1;
+        writeUint32(original.data() + 12, version == 1 ? 0x264f6af1U : 0x4ff51532U);
+        memcpy(original.data() + 16, "old", 3);
+        memcpy(original.data() + 49, "ctx", 3);
+        writeUint32(original.data() + 97, 1000);
+        writeUint32(original.data() + 101, 1000);
+        original[113] = 5;
+        if (version == 2)
+        {
+            original[117] = 1;
+            original[121] = 3;
+            writeUint32(original.data() + 125, 950);
+        }
+        mockNvs().durable = original;
+        const unsigned int writes = mockNvs().writes;
+        TEST_ASSERT_TRUE(offlineBufferInit());
+        TEST_ASSERT_EQUAL_UINT32(writes, mockNvs().writes);
+        TEST_ASSERT_TRUE(pushRun("new", 2000, 2000, 0, 0));
+        TEST_ASSERT_EQUAL_UINT32(482, mockNvs().durable.size());
+        TEST_ASSERT_EQUAL_UINT8(3, mockNvs().durable[4]);
+        TEST_ASSERT_TRUE(offlineBufferInit());
+        BufferedRunData run = {};
+        TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
+        TEST_ASSERT_EQUAL_STRING("old", run.runId);
+        TEST_ASSERT_EQUAL_STRING("ctx", run.contextId);
+        TEST_ASSERT_EQUAL_UINT32(1000, run.rawTimeMs);
+        TEST_ASSERT_EQUAL_INT(version == 2 ? 1 : 0, run.hitCount);
+        if (version == 2)
+        {
+            TEST_ASSERT_EQUAL_INT(3, run.hits[0].target);
+            TEST_ASSERT_EQUAL_UINT32(950, run.hits[0].timeMs);
+        }
+        acknowledgeOldest();
+        offlineBufferTick(true);
+        TEST_ASSERT_EQUAL_UINT32(249, mockNvs().durable.size());
+        TEST_ASSERT_TRUE(offlineBufferInit());
+        TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
+        TEST_ASSERT_EQUAL_STRING("new", run.runId);
+        acknowledgeOldest();
+        offlineBufferTick(true);
+        TEST_ASSERT_EQUAL_UINT32(16, mockNvs().durable.size());
+        TEST_ASSERT_TRUE(offlineBufferInit());
+        TEST_ASSERT_EQUAL_UINT32(0, offlineBufferGetCount());
+    }
+}
+
 void test_invalid_hit_sequences_are_not_committed(void)
 {
     ResultHit invalidTarget[] = {{5, 400}};
@@ -523,6 +614,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_repeated_stop_plate_hits_and_full_recorder_fit_the_result_frame);
     RUN_TEST(test_hits_survive_reboot_reconnect_and_serialize_in_sensor_order);
     RUN_TEST(test_legacy_snapshot_keeps_results_without_inventing_hits);
+    RUN_TEST(test_fixed_snapshots_upgrade_only_on_next_commit);
     RUN_TEST(test_invalid_hit_sequences_are_not_committed);
     RUN_TEST(test_buffer_initial_empty);
     RUN_TEST(test_buffer_push_single_and_multiple);
@@ -536,6 +628,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_ack_timeout_is_millis_rollover_safe);
     RUN_TEST(test_reboot_restores_original_payload_and_requires_a_new_send_before_ack);
     RUN_TEST(test_ack_never_writes_flash_during_an_active_round);
+    RUN_TEST(test_ota_requires_durable_empty_legacy_snapshot);
     RUN_TEST(test_power_loss_before_ack_cleanup_replays_instead_of_losing_result);
     RUN_TEST(test_failed_storage_preserves_pending_confirmation_and_existing_results);
     RUN_TEST(test_commit_failure_keeps_old_snapshot_and_blocks_admission);
@@ -543,6 +636,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_failed_ack_cleanup_keeps_result_recoverable);
     RUN_TEST(test_corrupt_or_incompatible_storage_is_not_silently_reset);
     RUN_TEST(test_read_and_open_failures_do_not_create_an_empty_outbox);
+    RUN_TEST(test_confirmed_clear_recovers_after_corrupt_snapshot);
     RUN_TEST(test_ring_wrap_restores_fifo_order);
     RUN_TEST(test_buffer_clear_empties_and_persists_empty_snapshot);
     RUN_TEST(test_failed_clear_preserves_queue_until_durable_clear);

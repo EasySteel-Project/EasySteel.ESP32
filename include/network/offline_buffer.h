@@ -70,3 +70,4 @@ size_t offlineBufferGetCount();
 
 /// Manually clears all retained runs and commits an empty snapshot to NVS.
 bool offlineBufferClear();
+bool offlineBufferPrepareOta();

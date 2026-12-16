@@ -9,6 +9,7 @@ static State roundState;
 static bool maintenance;
 static bool requestWps;
 static bool tcpBlocked;
+static bool saveAllowed;
 static int stationStarts, portalStarts, tcpStarts, saves;
 
 void watchdogFeed() {}
@@ -19,7 +20,7 @@ bool storageLoadDevicePassword(String& password, uint32_t (*)()) { password = "p
 void storageLoadDevice(String&, String&, uint16_t&, const String&) {}
 void storageClearDevice() {}
 bool storageLoadWiFi(String& ssid, String& pass) { ssid = "Test"; pass = "password"; return true; }
-void storageSaveWiFi(const String&, const String&) { ++saves; }
+bool storageSaveWiFi(const String&, const String&) { ++saves; return saveAllowed; }
 void storageClearWiFi() {}
 bool offlineBufferInit() { return true; }
 void offlineBufferTick(bool) {}
@@ -55,6 +56,7 @@ void setUp()
   roundState = STANDBY;
   maintenance = requestWps = false;
   tcpBlocked = true;
+  saveAllowed = true;
   stationStarts = portalStarts = tcpStarts = saves = 0;
 }
 
@@ -261,6 +263,22 @@ void test_wps_missing_driver_event_and_cancel_during_ip_wait()
   TEST_ASSERT_EQUAL(2, WiFi.wpsStops);
 }
 
+void test_wps_storage_failure_returns_to_setup_without_restart()
+{
+  bootOnline();
+  networkStartWPS();
+  WiFi.event(ARDUINO_EVENT_WPS_ER_SUCCESS, {});
+  tick(1);
+  saveAllowed = false;
+  WiFi.link = WL_CONNECTED;
+  tick(1);
+  TEST_ASSERT_EQUAL(1, saves);
+  TEST_ASSERT_EQUAL(0, ESP.restarts);
+  TEST_ASSERT_EQUAL(1, portalStarts);
+  TEST_ASSERT_TRUE(networkIsProvisioning());
+  TEST_ASSERT_EQUAL(WIFI_AP_STA, WiFi.radio);
+}
+
 void test_wps_saves_only_after_ip()
 {
   bootOnline();
@@ -290,5 +308,6 @@ int main()
   RUN_TEST(test_wps_cancel_ignores_late_events_and_pending_web_start);
   RUN_TEST(test_wps_missing_driver_event_and_cancel_during_ip_wait);
   RUN_TEST(test_wps_saves_only_after_ip);
+  RUN_TEST(test_wps_storage_failure_returns_to_setup_without_restart);
   return UNITY_END();
 }

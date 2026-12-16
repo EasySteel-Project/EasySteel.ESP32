@@ -154,8 +154,64 @@ void test_device_secret_storage_failure_never_returns_a_temporary_password()
     TEST_ASSERT_EQUAL(0, password.length());
 }
 
+void test_invalid_atomic_wifi_record_never_restores_stale_legacy_keys()
+{
+    Preferences stored;
+    stored.begin("wifi");
+    stored.putString("ssid", "old");
+    stored.putString("pass", "old-password");
+    stored.putString("credentials", "");
+    stored.end();
+
+    String ssid, pass;
+    TEST_ASSERT_FALSE(storageLoadWiFi(ssid, pass));
+    TEST_ASSERT_EQUAL_UINT32(0, ssid.length());
+    TEST_ASSERT_EQUAL_UINT32(0, pass.length());
+    TEST_ASSERT_FALSE(storagePrepareWiFiForOta());
+    stored.begin("wifi");
+    TEST_ASSERT_TRUE(stored.isKey("credentials"));
+    stored.putString("credentials", "\x01" "x" "12345678901234567890123456789012345678901234567890123456789012345");
+    stored.end();
+    TEST_ASSERT_FALSE(storageLoadWiFi(ssid, pass));
+    TEST_ASSERT_FALSE(storagePrepareWiFiForOta());
+}
+
+void test_wifi_atomic_replacement_and_ota_compatibility()
+{
+    Preferences legacy;
+    legacy.begin("wifi");
+    legacy.putString("ssid", "old");
+    legacy.putString("pass", "old-password");
+    legacy.end();
+    String ssid, pass;
+    Preferences::failOpen = true;
+    TEST_ASSERT_FALSE(storageSaveWiFi("new", ""));
+    Preferences::failOpen = false;
+    Preferences::failWrite = true;
+    TEST_ASSERT_FALSE(storageSaveWiFi("new", ""));
+    TEST_ASSERT_TRUE(storageLoadWiFi(ssid, pass));
+    TEST_ASSERT_EQUAL_STRING("old", ssid.c_str());
+    TEST_ASSERT_EQUAL_STRING("old-password", pass.c_str());
+    Preferences::failWrite = false;
+    TEST_ASSERT_TRUE(storageSaveWiFi("new", ""));
+    Preferences::failWrite = true;
+    TEST_ASSERT_FALSE(storagePrepareWiFiForOta());
+    TEST_ASSERT_TRUE(storageLoadWiFi(ssid, pass));
+    TEST_ASSERT_EQUAL_STRING("new", ssid.c_str());
+    TEST_ASSERT_EQUAL_STRING("", pass.c_str());
+    Preferences::failWrite = false;
+    TEST_ASSERT_TRUE(storagePrepareWiFiForOta());
+    legacy.begin("wifi");
+    TEST_ASSERT_FALSE(legacy.isKey("credentials"));
+    TEST_ASSERT_EQUAL_STRING("new", legacy.getString("ssid").c_str());
+    TEST_ASSERT_EQUAL_STRING("", legacy.getString("pass", "missing").c_str());
+    legacy.end();
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
+    RUN_TEST(test_wifi_atomic_replacement_and_ota_compatibility);
+    RUN_TEST(test_invalid_atomic_wifi_record_never_restores_stale_legacy_keys);
     RUN_TEST(test_device_secret_is_persisted_and_survives_configuration_reset);
     RUN_TEST(test_device_secret_storage_failure_never_returns_a_temporary_password);
     RUN_TEST(test_storage_wifi_save_and_load);

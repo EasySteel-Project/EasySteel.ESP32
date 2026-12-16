@@ -4,8 +4,9 @@
 
 // --- WiFi Credentials ---
 bool storageLoadWiFi(String &ssid, String &pass);
-void storageSaveWiFi(const String &ssid, const String &pass);
+bool storageSaveWiFi(const String &ssid, const String &pass);
 void storageClearWiFi();
+bool storagePrepareWiFiForOta();
 
 // --- Device Settings ---
 void storageLoadDevice(String &name, String &serverIp, uint16_t &port, const String &fallbackName);

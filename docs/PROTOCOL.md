@@ -153,9 +153,11 @@ Hit differences for the same result key are divergent duplicates and receive no 
 
 Deploy the updated RangeControl/LaneMonitor together with firmware or simulator:
 older receivers enforce the previous 382-byte limit and may reject extended results.
-The outbox reads version 1 snapshots without inventing missing hit data and writes
-version 2 snapshots with hit details on subsequent commits. Downgrading firmware
-cannot read version 2 snapshots; drain the outbox before downgrading.
+The outbox reads fixed-size version 1 and 2 snapshots and compact version 3
+snapshots. Version 1 has no hit details. Loading an existing snapshot leaves it
+unchanged. Normal commits write version 3 with one record per retained result.
+Older readers cannot load version 3, even when it contains zero results.
+Use the OTA preparation procedure below for downgrades.
 
 The durable idempotency key used by RangeControl is the pair `(deviceId, runId)`. `runId` must never be reused by a device, including after a reboot.
 
@@ -277,7 +279,12 @@ The build value is the same timestamp compiled into the image's TCP events.
 RangeControl uses the existing admin-authenticated HTTP OTA interface, not TCP
 round commands: `POST /update/prepare` returns a string `lease`, then
 `POST /update` accepts multipart field `update` with file `firmware.bin` and
-header `X-EasySteel-Update` set to that lease. HTTP 423 rejects a busy timer;
+header `X-EasySteel-Update` set to that lease. Preparation returns HTTP 423
+while the timer is busy and HTTP 409 while confirmed results await delivery.
+Both browser and Arduino OTA require a drained, healthy outbox. Before flashing,
+the timer ensures that an empty version 1 snapshot and the legacy Wi-Fi keys
+are available to the previous firmware. If storage preparation fails, browser
+OTA preparation returns HTTP 503. Direct USB flashing bypasses this preparation.
 HTTP 200 with body `OK` acknowledges successful flashing. The timer restarts and
 the live TCP build confirms which firmware actually booted. This HTTP interface
 is unencrypted and intended only for a trusted local network.

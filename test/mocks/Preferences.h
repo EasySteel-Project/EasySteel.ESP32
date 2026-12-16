@@ -16,6 +16,8 @@ private:
 public:
     static bool failOpen;
     static bool failWrite;
+    bool isKey(const char* key) { return getStore()[currentNs].count(key) != 0; }
+    bool remove(const char* key) { return !failWrite && getStore()[currentNs].erase(key) != 0; }
     bool begin(const char* name, bool readOnly = false) {
         if (failOpen) { return false; }
         currentNs = name ? name : "";

@@ -2,6 +2,7 @@
 #include "config.h"
 
 #include <Preferences.h>
+#include <cstring>
 
 static Preferences prefs;
 
@@ -11,19 +12,62 @@ static Preferences prefs;
 
 bool storageLoadWiFi(String &ssid, String &pass)
 {
-  prefs.begin("wifi", true);
+  ssid = "";
+  pass = "";
+  if (!prefs.begin("wifi", true)) { return false; }
+  // Only installations without an atomic record may fall back to the legacy keys.
+  if (prefs.isKey("credentials"))
+  {
+    const String pair = prefs.getString("credentials", "");
+    prefs.end();
+    if (pair.length() == 0) { return false; }
+    const size_t length = static_cast<uint8_t>(pair[0]);
+    if (length == 0 || length > 32 || pair.length() < length + 1 ||
+        pair.length() > length + 1 + 64) { return false; }
+    char name[33] = {};
+    memcpy(name, pair.c_str() + 1, length);
+    ssid = name;
+    pass = pair.c_str() + 1 + length;
+    return ssid.length() == length && pass.length() == pair.length() - length - 1;
+  }
   ssid = prefs.getString("ssid", "");
   pass = prefs.getString("pass", "");
   prefs.end();
   return ssid.length() > 0;
 }
 
-void storageSaveWiFi(const String &ssid, const String &pass)
+bool storageSaveWiFi(const String &ssid, const String &pass)
 {
-  prefs.begin("wifi", false);
+  if (ssid.length() == 0 || ssid.length() > 32 || pass.length() > 64) { return false; }
+  // Store the SSID length and both fields in one NVS commit.
+  char encoded[1 + 32 + 64 + 1] = {};
+  encoded[0] = static_cast<char>(ssid.length());
+  memcpy(encoded + 1, ssid.c_str(), ssid.length());
+  memcpy(encoded + 1 + ssid.length(), pass.c_str(), pass.length());
+  if (!prefs.begin("wifi", false)) { return false; }
+  const bool saved = prefs.putString("credentials", encoded) == 1 + ssid.length() + pass.length();
+  prefs.end();
+  return saved;
+}
+
+bool storagePrepareWiFiForOta()
+{
+  if (!prefs.begin("wifi", false)) { return false; }
+  if (!prefs.isKey("credentials"))
+  {
+    prefs.end();
+    return true;
+  }
+  prefs.end();
+  String ssid, pass;
+  if (!storageLoadWiFi(ssid, pass) || !prefs.begin("wifi", false)) { return false; }
+  // Keep the atomic record authoritative until the old reader's keys are verified.
   prefs.putString("ssid", ssid);
   prefs.putString("pass", pass);
+  const bool ready = prefs.getString("ssid", "") == ssid &&
+    prefs.isKey("pass") && prefs.getString("pass", "") == pass && prefs.remove("credentials");
   prefs.end();
+  return ready;
 }
 
 void storageClearWiFi()
