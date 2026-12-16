@@ -111,9 +111,23 @@ void test_update_inactivity_and_success_have_distinct_lifetimes()
   TEST_ASSERT_FALSE(update.reserve(9, 20000, true));
 }
 
+void test_late_chunk_cannot_revive_upload_before_timeout_tick()
+{
+  BrowserUpdateSession update;
+  const uint32_t start = 0xffffff00U;
+  TEST_ASSERT_TRUE(update.reserve(7, start, true));
+  TEST_ASSERT_TRUE(update.claim(7, start));
+  TEST_ASSERT_TRUE(update.acceptChunk(7, 0, 512, start + 14999U));
+  TEST_ASSERT_TRUE(update.acceptChunk(7, 512, 512, start + 29998U));
+  TEST_ASSERT_FALSE(update.acceptChunk(7, 1024, 20, start + 44998U));
+  TEST_ASSERT_TRUE(update.expired(start + 44998U));
+  TEST_ASSERT_FALSE(update.acceptChunk(7, 1024, 20, start + 44999U));
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_late_chunk_cannot_revive_upload_before_timeout_tick);
   RUN_TEST(test_update_requires_idle_reservation_and_one_matching_upload);
   RUN_TEST(test_update_inactivity_and_success_have_distinct_lifetimes);
   RUN_TEST(test_fragmented_json_is_complete_and_terminated);

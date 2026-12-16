@@ -36,7 +36,7 @@ public:
 
   bool acceptChunk(uint32_t lease, size_t index, size_t length, uint32_t now)
   {
-    if (state() != BrowserUpdateState::Uploading || lease != owner.load() ||
+    if (state() != BrowserUpdateState::Uploading || lease != owner.load() || expired(now) ||
         index != bytes || length > SIZE_MAX - bytes) { return false; }
     bytes += length;
     activity.store(now);
