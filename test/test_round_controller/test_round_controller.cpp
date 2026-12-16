@@ -11,7 +11,8 @@ extern void onSensorHitIdx(int);
 extern bool testServerConnected, testCommitAllowed, testBufferCanAccept, testProvisioning;
 extern int testCommitCount, testMissCount, testPenaltyCount;
 extern int testResetEventCount, testRoundEventCount;
-extern int testStandbyRenderCount, testScreensaverTickCount, testScreensaverExitCount;
+extern int testStandbyRenderCount, testStandbyPrepDelaySec, testScreensaverTickCount, testScreensaverExitCount;
+extern int testBuzzerHighCount;
 extern unsigned long testRawTime, testFinalTime;
 extern char testConfirmationTitle[64];
 static Button startButton(14), stopButton(12), resetButton(13);
@@ -53,8 +54,10 @@ void setUp()
   testResetEventCount = 0;
   testRoundEventCount = 0;
   testStandbyRenderCount = 0;
+  testStandbyPrepDelaySec = -1;
   testScreensaverTickCount = 0;
   testScreensaverExitCount = 0;
+  testBuzzerHighCount = 0;
   testConfirmationTitle[0] = '\0';
   remoteControlInit();
   roundControllerInit(buttons);
@@ -509,9 +512,51 @@ void test_ap_provisioning_from_menu_does_not_render_standby_or_screensaver()
   TEST_ASSERT_EQUAL(0, testScreensaverTickCount);
 }
 
+void test_prep_delay_shows_standby_badge_and_clicks_every_200ms()
+{
+  TEST_ASSERT_EQUAL(0, testStandbyPrepDelaySec);
+  testStandbyRenderCount = 0;
+  TEST_ASSERT_TRUE(roundControllerSetPreparationDelay(1));
+  TEST_ASSERT_EQUAL(1, testStandbyRenderCount);
+  TEST_ASSERT_EQUAL(1, testStandbyPrepDelaySec);
+
+  testBuzzerHighCount = 0;
+  unsigned long startAt = g_mockMillis + 40;
+  click(startButton);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+  // Initial click when preparation delay starts
+  TEST_ASSERT_EQUAL(1, testBuzzerHighCount);
+
+  // Before 200ms: no additional click
+  tick(startAt + 199);
+  TEST_ASSERT_EQUAL(1, testBuzzerHighCount);
+
+  // At 200ms, 400ms, 600ms, 800ms: one click each during the 1000ms prep delay
+  tick(startAt + 200);
+  TEST_ASSERT_EQUAL(2, testBuzzerHighCount);
+  tick(startAt + 400);
+  TEST_ASSERT_EQUAL(3, testBuzzerHighCount);
+  tick(startAt + 600);
+  TEST_ASSERT_EQUAL(4, testBuzzerHighCount);
+  tick(startAt + 800);
+  TEST_ASSERT_EQUAL(5, testBuzzerHighCount);
+
+  // Once the 1000ms prep delay finishes, random delay begins and clicking stops
+  tick(startAt + 1000);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, roundControllerGetPrepDelayRemainingMs(g_mockMillis));
+  TEST_ASSERT_EQUAL(5, testBuzzerHighCount);
+
+  tick(startAt + 1200);
+  tick(startAt + 1400);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(5, testBuzzerHighCount);
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_prep_delay_shows_standby_badge_and_clicks_every_200ms);
   RUN_TEST(test_sensor_test_and_menu_exit_do_not_trigger_auto_standby);
   RUN_TEST(test_ap_provisioning_from_menu_does_not_render_standby_or_screensaver);
   RUN_TEST(test_maintenance_clear_requires_selection_and_can_be_cancelled);

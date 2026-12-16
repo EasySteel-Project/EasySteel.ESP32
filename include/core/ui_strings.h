@@ -131,6 +131,7 @@
 #define STR_VALUE_MINUTES_FORMAT i18n().valueMinutesFormat
 #define STR_VALUE_SECONDS_FORMAT i18n().valueSecondsFormat
 #define STR_PREP_COUNTDOWN_FORMAT i18n().prepCountdownFormat
+#define STR_PREP_DELAY_TAG_FORMAT i18n().prepDelayTagFormat
 
 // --- Hardware Test ---
 #define STR_TEST_SENSORS i18n().testSensors

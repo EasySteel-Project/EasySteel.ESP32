@@ -27,6 +27,7 @@ static unsigned long countdownId = 0;
 static unsigned long falseStartStartedAt = 0;
 static unsigned long randomDelayStartTime = 0;
 static unsigned long lastPrepDispUpdate = 0;
+static unsigned long lastPrepClickTime = 0;
 
 // --- Input cooldown (prevents contact-bounce double-clicks) ---
 static unsigned long inputCooldownUntil = 0;
@@ -139,7 +140,8 @@ static void renderStandbyScreen()
     networkIsServerConnected(),
     menuGetTargetCount(),
     menuGetRoundMode(),
-    pending[0] ? pending : nullptr
+    pending[0] ? pending : nullptr,
+    menuGetPreparationDelay()
   );
 }
 
@@ -171,6 +173,7 @@ static void resetToStandby(bool keepDrill = false)
   confirmationFailed = false;
   randomDelayStartTime = 0;
   lastPrepDispUpdate = 0;
+  lastPrepClickTime = 0;
 
   btnStart->wasPressed();
   btnStart->wasReleased();
@@ -537,6 +540,8 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
     currentState = DELAY;
     if (menuGetPreparationDelay() > 0)
     {
+      lastPrepClickTime = currentMillis;
+      buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
       char prepStr[24];
       snprintf(prepStr, sizeof(prepStr), STR_PREP_COUNTDOWN_FORMAT, menuGetPreparationDelay());
       displayUpdate(STR_PREPARE, prepStr);
@@ -851,6 +856,12 @@ void roundControllerTick(unsigned long currentMillis)
       while (sensorIsrPopNextHit(discardedTarget, discardedTime))
       {
         // Spurious hits discarded during preparation delay
+      }
+
+      if (currentMillis - lastPrepClickTime >= PREP_DELAY_CLICK_INTERVAL_MS)
+      {
+        lastPrepClickTime = currentMillis;
+        buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
       }
 
       if (currentMillis - lastPrepDispUpdate >= 250)
@@ -1262,6 +1273,10 @@ bool roundControllerSetPreparationDelay(int seconds)
   }
   menuSetPreparationDelay(seconds);
   storageSavePreparationDelay(seconds);
+  if (currentState == STANDBY && !screensaverActive && !networkIsProvisioning())
+  {
+    renderStandbyScreen();
+  }
   return true;
 }
 

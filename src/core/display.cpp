@@ -181,7 +181,8 @@ void displayUpdateStandby(
   bool serverConnected,
   int targetCount,
   int roundMode,
-  const char *outboxStatus)
+  const char *outboxStatus,
+  int prepDelaySec)
 {
 #if USE_DISPLAY
   if (!connected)
@@ -227,10 +228,24 @@ void displayUpdateStandby(
   oled.setCursor(128 - tagLen * 6, 13);
   oled.print(modeTag);
 
-  // Large "BEREIT" status (Size 2)
+  // Large "Ready" / "Drill" status (Size 2)
   oled.setTextSize(2);
   oled.setCursor(0, 24);
   oled.print((roundMode == 2) ? STR_MODE_TAG_DRILL : STR_READY);
+
+  // Right-aligned preparation delay badge (e.g. "+5s") when active
+  if (prepDelaySec > 0)
+  {
+    char prepTag[12];
+    snprintf(prepTag, sizeof(prepTag), STR_PREP_DELAY_TAG_FORMAT, prepDelaySec);
+    int prepLen = strlen(prepTag);
+    int boxW = prepLen * 6 + 6;
+    int boxX = 128 - boxW;
+    oled.drawRect(boxX, 27, boxW, 11, SH110X_WHITE);
+    oled.setTextSize(1);
+    oled.setCursor(boxX + 3, 29);
+    oled.print(prepTag);
+  }
 
   // Bottom info (y=44, Size 1): Last time or mode hint
   oled.setTextSize(1);

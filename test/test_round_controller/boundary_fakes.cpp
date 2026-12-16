@@ -7,10 +7,11 @@ bool displayInit() { return true; }
 void displayUpdate(const char *line1, const char *line2) {}
 void displayUpdateBigTime(const char *label, const char *numStr, const char *suffix, float progress, int penaltyCount) {}
 int testStandbyRenderCount = 0;
+int testStandbyPrepDelaySec = -1;
 int testScreensaverTickCount = 0;
 int testScreensaverExitCount = 0;
 bool testProvisioning = false;
-void displayUpdateStandby(const char *deviceName, const char *stageName, unsigned long lastTimeMs, int penaltyCount, bool serverConnected, int targetCount, int roundMode, const char *outboxStatus) { testStandbyRenderCount++; }
+void displayUpdateStandby(const char *deviceName, const char *stageName, unsigned long lastTimeMs, int penaltyCount, bool serverConnected, int targetCount, int roundMode, const char *outboxStatus, int prepDelaySec) { testStandbyRenderCount++; testStandbyPrepDelaySec = prepDelaySec; }
 void displayUpdateRunning(const char *timeStr, float progress, const bool hitMask[5], int targetCount) {}
 void displayUpdateFinished(const char *timeStr, int penaltyCount, const bool hitMask[5], int targetCount, const char *footer) {}
 void displayUpdateSplitDetail(int hitIndex, int totalHits, int targetId, const char *splitTimeStr, const char *deltaStr, int penaltyCount) {}

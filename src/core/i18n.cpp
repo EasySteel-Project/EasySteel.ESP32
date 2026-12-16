@@ -134,6 +134,7 @@ static const DisplayStrings STRINGS_DISPLAY_DE = {
   .valueMinutesFormat   = "[ %d Min ]",
   .valueSecondsFormat   = "[ %d s ]",
   .prepCountdownFormat  = "Start in %u s...",
+  .prepDelayTagFormat   = "+%ds",
 
   // Hardware Test
   .testSensors          = "Sensor-Matrix",
@@ -340,6 +341,7 @@ static const DisplayStrings STRINGS_DISPLAY_EN = {
   .valueMinutesFormat   = "[ %d Min ]",
   .valueSecondsFormat   = "[ %d s ]",
   .prepCountdownFormat  = "Start in %u s...",
+  .prepDelayTagFormat   = "+%ds",
 
   // Hardware Test
   .testSensors          = "Sensor Matrix",

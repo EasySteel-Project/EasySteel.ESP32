@@ -140,6 +140,7 @@ struct DisplayStrings
   const char *valueMinutesFormat;
   const char *valueSecondsFormat;
   const char *prepCountdownFormat;
+  const char *prepDelayTagFormat;
 
   // --- Hardware Test ---
   const char *testSensors;
