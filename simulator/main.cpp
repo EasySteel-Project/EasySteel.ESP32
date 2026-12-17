@@ -11,6 +11,7 @@
 #include "offline_buffer.h"
 #include "remote_control.h"
 #include "tcp_client.h"
+#include "display.h"
 #include "buzzer.h"
 #include "leds.h"
 #include <fstream>
@@ -27,12 +28,33 @@ Button startButton(BTN_START_PIN), stopButton(BTN_STOP_PIN), resetButton(BTN_RES
 HwButtons buttons{startButton, stopButton, resetButton};
 struct HeldButton { int pin; unsigned long releasedAt; };
 HeldButton held{-1, 0};
+bool manualHeld[3] = {false, false, false};
 unsigned long inputAvailableAt = 0;
 bool pipeMode = false;
 
+int buttonIndexFromName(const String& name)
+{
+  if (name == "start") { return 0; }
+  if (name == "stop") { return 1; }
+  if (name == "reset") { return 2; }
+  return -1;
+}
+
+int buttonPinFromIndex(int index)
+{
+  if (index == 0) { return BTN_START_PIN; }
+  if (index == 1) { return BTN_STOP_PIN; }
+  return BTN_RESET_PIN;
+}
+
+bool anyManualHeld()
+{
+  return manualHeld[0] || manualHeld[1] || manualHeld[2];
+}
+
 bool inputBusy()
 {
-  return held.pin >= 0 || static_cast<int32_t>(millis() - inputAvailableAt) < 0;
+  return held.pin >= 0 || anyManualHeld() || static_cast<int32_t>(millis() - inputAvailableAt) < 0;
 }
 
 const char* stateName()
@@ -87,6 +109,13 @@ void publishSnapshot()
   document["preparationSeconds"] = roundControllerGetPreparationDelay();
   document["context"] = roundControllerGetContextId();
   document["stage"] = roundControllerGetStageName();
+  document["ledRed"] = hostGetOutputPin(LED_RED_PIN);
+  JsonArray ledTargets = document["ledTargets"].to<JsonArray>();
+  for (int index = 0; index < MAX_TARGETS; ++index)
+  {
+    ledTargets.add(hostGetOutputPin(LED_GRN_PINS[index]));
+  }
+  document["buzzer"] = hostGetOutputPin(BUZZER_PIN);
   bool mask[MAX_TARGETS] = {};
   roundControllerGetHitMask(mask, MAX_TARGETS);
   JsonArray hits = document["hits"].to<JsonArray>();
@@ -110,6 +139,7 @@ void help()
 {
   std::cout << "Commands (press Enter):\n"
     "  start / stop / reset   Simulate a short physical button press\n"
+    "  hold / release <btn>   Hold or release physical start/stop/reset button\n"
     "  hit 0..4               Sensor hit (0 = Stop plate)\n"
     "  confirm / discard      Confirm finished result / hold Reset to discard\n"
     "  penalty                Short Stop press in finished state\n"
@@ -235,13 +265,16 @@ int run(int argc, char** argv)
     script.open(scriptPath);
     if (!script) { throw std::runtime_error("Cannot open script: " + scriptPath); }
   }
+  hostSetPipeMode(pipeMode);
   hostConfigure(server, port, id, name, outbox);
   if (!offlineBufferInit()) { throw std::runtime_error("Outbox invalid/unreadable; retained without repair: " + outbox); }
   startButton.init(); stopButton.init(); resetButton.init();
+  displayInit();
   remoteControlInit();
   roundControllerInit(buttons);
   menuSetLanguage(Language::EN);
   tcpClientInit();
+  hostEmitCurrentOled();
   std::cout << "EasySteel SIMULATOR | " << id << " | " << server << ':' << port
     << " | outbox=" << (outbox.empty() ? "session-only" : outbox) << std::endl;
   help();
@@ -301,7 +334,9 @@ int run(int argc, char** argv)
           input >> command >> argument >> extra;
           if (command.empty() || command[0] == '#') { continue; }
           if (!extra.empty()) { throw std::runtime_error("Too many command arguments"); }
-          const bool needsArgument = command == "hit" || command == "mode" || command == "targets" || command == "prep" || command == "wait" || command == "await";
+          const bool needsArgument = command == "hit" || command == "mode" || command == "targets" ||
+            command == "prep" || command == "wait" || command == "await" ||
+            command == "hold" || command == "release";
           if (!needsArgument && !argument.empty()) { throw std::runtime_error("Command takes no argument"); }
           if (command == "quit") { return 0; }
           else if (command == "help") { help(); }
@@ -309,6 +344,32 @@ int run(int argc, char** argv)
           else if (command == "start") { press(BTN_START_PIN); }
           else if (command == "stop") { press(BTN_STOP_PIN); }
           else if (command == "reset") { press(BTN_RESET_PIN); }
+          else if (command == "hold")
+          {
+            const int buttonIndex = buttonIndexFromName(argument);
+            if (buttonIndex < 0) { throw std::runtime_error("hold requires start, stop, or reset"); }
+            if (held.pin >= 0) { throw std::runtime_error("Button press is still active"); }
+            manualHeld[buttonIndex] = true;
+            hostSetPin(buttonPinFromIndex(buttonIndex), true);
+          }
+          else if (command == "release")
+          {
+            if (argument == "all")
+            {
+              for (int index = 0; index < 3; ++index)
+              {
+                manualHeld[index] = false;
+                hostSetPin(buttonPinFromIndex(index), false);
+              }
+            }
+            else
+            {
+              const int buttonIndex = buttonIndexFromName(argument);
+              if (buttonIndex < 0) { throw std::runtime_error("release requires start, stop, reset, or all"); }
+              manualHeld[buttonIndex] = false;
+              hostSetPin(buttonPinFromIndex(buttonIndex), false);
+            }
+          }
           else if (command == "drill")
           {
             if (held.pin >= 0 || !roundControllerSetRoundMode(static_cast<int>(RoundMode::ReactionDrill)))
@@ -336,7 +397,11 @@ int run(int argc, char** argv)
             if (command == "hit")
             {
               const auto mode = static_cast<RoundMode>(roundControllerGetRoundMode());
-              if (!scoringRulesShouldRecordTarget(value, roundControllerGetTargetCount(), mode)) { throw std::runtime_error("Target out of range"); }
+              const bool inMenu = (roundControllerGetState() == MENU);
+              const bool validTarget = inMenu
+                ? (value >= 0 && value < MAX_TARGETS)
+                : scoringRulesShouldRecordTarget(value, roundControllerGetTargetCount(), mode);
+              if (!validTarget) { throw std::runtime_error("Target out of range"); }
               onSensorHitIdx(value);
             }
             else if (command == "wait")

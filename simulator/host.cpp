@@ -7,8 +7,10 @@
 #include "tcp_client.h"
 #include "outbox_storage.h"
 #include "display.h"
+#include "watchdog.h"
 #include <array>
 #include <chrono>
+#include <cstring>
 #include <stdexcept>
 #include <thread>
 
@@ -19,10 +21,34 @@ namespace
 {
 const auto startedAt = std::chrono::steady_clock::now();
 std::array<bool, 64> pins = {};
+std::array<bool, 64> outputPins = {};
+std::array<uint8_t, 1024> lastOledBuffer = {};
+uint8_t lastOledContrast = 0xFF;
+bool hasOledFrame = false;
+bool pipeOutputEnabled = false;
 String serverIp, deviceId, deviceName, outboxPath;
 String noPassword = "Simulator: no physical device password";
 uint16_t serverPort = DEFAULT_TCP_PORT;
 HANDLE outboxLock = INVALID_HANDLE_VALUE;
+
+std::string encodeBase64(const uint8_t* data, size_t length)
+{
+  static constexpr char TABLE[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve(((length + 2) / 3) * 4);
+  for (size_t i = 0; i < length; i += 3)
+  {
+    const uint32_t octetA = data[i];
+    const uint32_t octetB = (i + 1 < length) ? data[i + 1] : 0;
+    const uint32_t octetC = (i + 2 < length) ? data[i + 2] : 0;
+    const uint32_t triple = (octetA << 16) | (octetB << 8) | octetC;
+    out.push_back(TABLE[(triple >> 18) & 0x3F]);
+    out.push_back(TABLE[(triple >> 12) & 0x3F]);
+    out.push_back((i + 1 < length) ? TABLE[(triple >> 6) & 0x3F] : '=');
+    out.push_back((i + 2 < length) ? TABLE[triple & 0x3F] : '=');
+  }
+  return out;
+}
 }
 
 unsigned long millis()
@@ -49,7 +75,50 @@ uint32_t esp_random()
   return value;
 }
 int digitalRead(int pin) { return pin >= 0 && pin < 64 && pins[pin] ? LOW : HIGH; }
+void digitalWrite(int pin, int value)
+{
+  if (pin < 0 || pin >= 64)
+  {
+    return;
+  }
+  const bool high = (value != LOW);
+  const bool changed = (outputPins[pin] != high);
+  outputPins[pin] = high;
+  if (changed && pipeOutputEnabled && pin == BUZZER_PIN)
+  {
+    std::cout << "@buzzer " << (high ? "1" : "0") << std::endl;
+  }
+}
 void hostSetPin(int pin, bool down) { pins.at(pin) = down; }
+void hostSetPipeMode(bool enabled) { pipeOutputEnabled = enabled; }
+bool hostGetOutputPin(int pin) { return pin >= 0 && pin < 64 && outputPins[pin]; }
+
+void hostEmitCurrentOled()
+{
+  if (!pipeOutputEnabled || !hasOledFrame)
+  {
+    return;
+  }
+  std::cout << "@oled " << static_cast<int>(lastOledContrast) << ' '
+    << encodeBase64(lastOledBuffer.data(), lastOledBuffer.size()) << std::endl;
+}
+
+void hostOnOledDisplay(const uint8_t* framebuffer, size_t size, uint8_t contrast)
+{
+  if (framebuffer == nullptr || size != lastOledBuffer.size())
+  {
+    return;
+  }
+  const bool changed = !hasOledFrame || contrast != lastOledContrast ||
+    std::memcmp(lastOledBuffer.data(), framebuffer, size) != 0;
+  std::memcpy(lastOledBuffer.data(), framebuffer, size);
+  lastOledContrast = contrast;
+  hasOledFrame = true;
+  if (changed)
+  {
+    hostEmitCurrentOled();
+  }
+}
 
 void hostConfigure(const String& server, uint16_t port, const String& id,
   const String& name, const String& outbox)
@@ -149,23 +218,7 @@ void networkStartAPMode() { Serial.println("[SIM] Provisioning is unavailable on
 void networkStartWPS() { networkStartAPMode(); }
 void networkResetCredentials() { networkStartAPMode(); }
 
-// OLED output is replaced by console snapshots in main.cpp. No scoring lives here.
-bool displayInit() { return true; }
-void displayUpdate(const char*, const char*) {}
-void displayUpdateBigTime(const char*, const char*, const char*, float, int) {}
-void displayUpdateStandby(const char*, const char*, unsigned long, int, bool, int, RoundMode, const char*, int) {}
-void displayUpdateRunning(const char*, float, const bool*, int) {}
-void displayUpdateFinished(const char*, int, const bool*, int, const char*) {}
-void displayUpdateSplitDetail(int, int, int, const char*, const char*, int) {}
-void displayUpdateReaction(const char*, int) {}
-void displayShowStartupAnimation() {}
-void displayUpdateMenuList(const char*, const char* const*, int, int, const char*) {}
-void displayUpdateValueEdit(const char*, const char*, const char*, const char*, const char*) {}
-void displayUpdateConfirmation(const char* title, const char* first, const char* second, const char*)
-{
-  std::cout << "[DISPLAY] " << title << " | " << first << " | " << second << std::endl;
-}
-void displayUpdateSensorMatrix(const bool*, int) {}
-void displayUpdateDeviceInfo(const char*, const char*, const char*, const char*, unsigned long) {}
-void displayScreensaverTick(unsigned long, const char*, bool) {}
-void displayExitScreensaver() {}
+void watchdogInit(uint32_t) {}
+void watchdogFeed() {}
+void watchdogDisable() {}
+void watchdogEnable() {}

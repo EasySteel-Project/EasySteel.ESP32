@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <string>
 
@@ -13,6 +14,7 @@
 #define INPUT_PULLUP 2
 #define RISING 1
 #define IRAM_ATTR
+#define F(s) (s)
 
 using String = std::string;
 
@@ -21,9 +23,9 @@ unsigned long micros();
 void delay(unsigned long milliseconds);
 uint32_t esp_random();
 int digitalRead(int pin);
+void digitalWrite(int pin, int value);
 void hostSetPin(int pin, bool down);
 inline void pinMode(int, int) {}
-inline void digitalWrite(int, int) {}
 inline int digitalPinToInterrupt(int pin) { return pin; }
 inline void attachInterrupt(int, void (*)(), int) {}
 inline void detachInterrupt(int) {}

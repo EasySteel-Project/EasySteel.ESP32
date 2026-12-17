@@ -8,6 +8,7 @@ extern bool hostNetworkEnabled;
 struct HostWiFi
 {
   int status() const { return hostNetworkEnabled ? WL_CONNECTED : 0; }
+  int32_t RSSI() const { return hostNetworkEnabled ? -52 : -100; }
   String macAddress() const { return "SIMULATOR"; }
 };
 extern HostWiFi WiFi;
