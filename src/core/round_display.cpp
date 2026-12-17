@@ -1,3 +1,4 @@
+#include "domain_limits.h"
 #include "round_display.h"
 #include "display.h"
 #include "ui_strings.h"

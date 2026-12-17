@@ -1,3 +1,4 @@
+#include "domain_limits.h"
 #include "scoring_rules.h"
 
 bool scoringRulesShouldRecordTarget(int targetIndex, int targetCount, RoundMode mode)

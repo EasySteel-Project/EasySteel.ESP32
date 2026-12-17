@@ -1,3 +1,5 @@
+#include "hw_pins.h"
+#include "network_defaults.h"
 #include <unity.h>
 #include "mock_globals.cpp"
 #include "button.cpp"

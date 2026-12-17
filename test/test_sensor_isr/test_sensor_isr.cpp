@@ -1,3 +1,5 @@
+#include "hw_pins.h"
+#include "domain_limits.h"
 #include <unity.h>
 #include "sensor_isr.h"
 #include "sensor_isr.cpp"

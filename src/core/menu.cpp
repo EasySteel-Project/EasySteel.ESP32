@@ -1,5 +1,5 @@
+#include "domain_limits.h"
 #include "menu.h"
-#include "round_controller.h"
 #include "button.h"
 #include "buzzer.h"
 #include "display.h"
@@ -46,11 +46,6 @@ static int targetSubIndex = 0;     // 0..4
 static int netItemIndex = 0;       // 0..12
 static int testSelectIndex = 0;    // 0..2
 
-static int configuredTargetCount = MAX_TARGETS;
-static RoundMode configuredRoundMode = RoundMode::Competition;
-static int configuredPreparationDelay = 0;
-static int configuredScreensaverTimeout = 5;
-static Language configuredLanguage = Language::DE;
 static int editOriginalValue = 0;
 
 
@@ -81,12 +76,12 @@ static void waitForMenuFeedback(unsigned long durationMs)
 }
 
 
-static void saveSettings()
+static void saveSettings(const RoundSettings& settings)
 {
-  storageSaveTargetCount(configuredTargetCount);
-  storageSaveScreensaverTimeout(configuredScreensaverTimeout);
-  storageSavePreparationDelay(configuredPreparationDelay);
-  storageSaveLanguage(static_cast<int>(configuredLanguage));
+  storageSaveTargetCount(settings.targetCount);
+  storageSaveScreensaverTimeout(settings.screensaverTimeout);
+  storageSavePreparationDelay(settings.preparationDelay);
+  storageSaveLanguage(static_cast<int>(settings.language));
 }
 
 void menuInit(HwButtons& buttons)
@@ -111,62 +106,6 @@ void menuEnter(unsigned long currentMillis)
   buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
 }
 
-int menuGetTargetCount()
-{
-  return configuredTargetCount;
-}
-
-void menuSetTargetCount(int count)
-{
-  configuredTargetCount = count;
-}
-
-RoundMode menuGetRoundMode()
-{
-  return configuredRoundMode;
-}
-
-void menuSetRoundMode(RoundMode mode)
-{
-  configuredRoundMode = mode;
-}
-
-int menuGetPreparationDelay()
-{
-  return configuredPreparationDelay;
-}
-
-void menuSetPreparationDelay(int seconds)
-{
-  if (seconds >= 0 && seconds <= 30)
-  {
-    configuredPreparationDelay = seconds;
-  }
-}
-
-int menuGetScreensaverTimeout()
-{
-  return configuredScreensaverTimeout;
-}
-
-void menuSetScreensaverTimeout(int minutes)
-{
-  configuredScreensaverTimeout = minutes;
-}
-
-Language menuGetLanguage()
-{
-  return configuredLanguage;
-}
-
-void menuSetLanguage(Language lang)
-{
-  configuredLanguage = lang;
-  i18nSetLanguage(lang);
-}
-
-
-
 static void stopRunningTest()
 {
   ledsReset();
@@ -180,7 +119,7 @@ static void stopRunningTest()
   }
 }
 
-static void menuUpdateDisplay()
+static void menuUpdateDisplay(const RoundSettings& settings)
 {
   switch (currentState)
   {
@@ -220,7 +159,7 @@ static void menuUpdateDisplay()
   case MENU_STATE_TARGET_COUNT_EDIT:
   {
     char valStr[16];
-    snprintf(valStr, sizeof(valStr), STR_VALUE_INT_FORMAT, configuredTargetCount);
+    snprintf(valStr, sizeof(valStr), STR_VALUE_INT_FORMAT, settings.targetCount);
     displayUpdateValueEdit(STR_TITLE_TARGET_COUNT, STR_PARAM_TARGET_COUNT, valStr, STR_EDIT_CANCEL, STR_FOOTER_EDIT);
     break;
   }
@@ -228,13 +167,13 @@ static void menuUpdateDisplay()
   case MENU_STATE_PREP_DELAY_EDIT:
   {
     char valStr[16];
-    if (configuredPreparationDelay == 0)
+    if (settings.preparationDelay == 0)
     {
       snprintf(valStr, sizeof(valStr), STR_VALUE_TEXT_FORMAT, STR_TIMEOUT_OFF);
     }
     else
     {
-      snprintf(valStr, sizeof(valStr), STR_VALUE_SECONDS_FORMAT, configuredPreparationDelay);
+      snprintf(valStr, sizeof(valStr), STR_VALUE_SECONDS_FORMAT, settings.preparationDelay);
     }
     displayUpdateValueEdit(STR_TITLE_PREP_DELAY, STR_PARAM_PREP_DELAY, valStr, STR_EDIT_CANCEL, STR_FOOTER_EDIT);
     break;
@@ -243,13 +182,13 @@ static void menuUpdateDisplay()
   case MENU_STATE_SCREENSAVER_EDIT:
   {
     char valStr[16];
-    if (configuredScreensaverTimeout == 0)
+    if (settings.screensaverTimeout == 0)
     {
       snprintf(valStr, sizeof(valStr), STR_VALUE_TEXT_FORMAT, STR_TIMEOUT_OFF);
     }
     else
     {
-      snprintf(valStr, sizeof(valStr), STR_VALUE_MINUTES_FORMAT, configuredScreensaverTimeout);
+      snprintf(valStr, sizeof(valStr), STR_VALUE_MINUTES_FORMAT, settings.screensaverTimeout);
     }
     displayUpdateValueEdit(STR_TITLE_SCREENSAVER, STR_PARAM_SCREENSAVER, valStr, STR_EDIT_CANCEL, STR_FOOTER_EDIT);
     break;
@@ -257,7 +196,7 @@ static void menuUpdateDisplay()
 
   case MENU_STATE_LANGUAGE_EDIT:
   {
-    const char *langStr = (configuredLanguage == Language::EN) ? STR_LANG_EN : STR_LANG_DE;
+    const char *langStr = (settings.language == Language::EN) ? STR_LANG_EN : STR_LANG_DE;
     char valStr[16];
     snprintf(valStr, sizeof(valStr), STR_VALUE_TEXT_FORMAT, langStr);
     displayUpdateValueEdit(STR_TITLE_LANGUAGE, STR_PARAM_LANGUAGE, valStr, STR_EDIT_CANCEL, STR_FOOTER_EDIT);
@@ -408,7 +347,7 @@ static void menuUpdateDisplay()
   }
 }
 
-bool menuTick(unsigned long currentMillis)
+bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clearMatchSession)())
 {
   if (!menuActive)
     return false;
@@ -476,10 +415,10 @@ bool menuTick(unsigned long currentMillis)
       // Restore the value captured on entry, including the language preview.
       switch (currentState)
       {
-      case MENU_STATE_TARGET_COUNT_EDIT: configuredTargetCount = editOriginalValue; break;
-      case MENU_STATE_PREP_DELAY_EDIT: configuredPreparationDelay = editOriginalValue; break;
-      case MENU_STATE_SCREENSAVER_EDIT: configuredScreensaverTimeout = editOriginalValue; break;
-      case MENU_STATE_LANGUAGE_EDIT: menuSetLanguage(static_cast<Language>(editOriginalValue)); break;
+      case MENU_STATE_TARGET_COUNT_EDIT: settings.targetCount = editOriginalValue; break;
+      case MENU_STATE_PREP_DELAY_EDIT: settings.preparationDelay = editOriginalValue; break;
+      case MENU_STATE_SCREENSAVER_EDIT: settings.screensaverTimeout = editOriginalValue; break;
+      case MENU_STATE_LANGUAGE_EDIT: settings.language = static_cast<Language>(editOriginalValue); i18nSetLanguage(settings.language); break;
       default: break;
       }
       currentState = MENU_STATE_TARGET_MENU;
@@ -512,7 +451,7 @@ bool menuTick(unsigned long currentMillis)
     else if (currentState == MENU_STATE_MAIN_CAT)
     {
       // Exit menu and persist all settings
-      saveSettings();
+      saveSettings(settings);
       buzzerPlay(BuzzerPattern::Confirm, currentMillis);
       menuActive = false;
       networkSendEvent("settings_changed", -1, 0);
@@ -544,7 +483,7 @@ bool menuTick(unsigned long currentMillis)
         switch (mainCatIndex)
         {
         case 0:
-          menuSetRoundMode(RoundMode::ReactionDrill);
+          settings.mode = RoundMode::ReactionDrill;
           menuActive = false;
           return false;
         case 1: currentState = MENU_STATE_TARGET_MENU; targetSubIndex = 0; break;
@@ -570,7 +509,7 @@ bool menuTick(unsigned long currentMillis)
         case 6: currentState = MENU_STATE_INFO; break;
         case 7:
           // Exit menu and persist all settings
-          saveSettings();
+          saveSettings(settings);
           buzzerPlay(BuzzerPattern::Confirm, currentMillis);
           menuActive = false;
           networkSendEvent("settings_changed", -1, 0);
@@ -598,10 +537,10 @@ bool menuTick(unsigned long currentMillis)
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         switch (targetSubIndex)
         {
-        case 0: editOriginalValue = configuredTargetCount; currentState = MENU_STATE_TARGET_COUNT_EDIT; break;
-        case 1: editOriginalValue = configuredPreparationDelay; currentState = MENU_STATE_PREP_DELAY_EDIT; break;
-        case 2: editOriginalValue = configuredScreensaverTimeout; currentState = MENU_STATE_SCREENSAVER_EDIT; break;
-        case 3: editOriginalValue = static_cast<int>(configuredLanguage); currentState = MENU_STATE_LANGUAGE_EDIT; break;
+        case 0: editOriginalValue = settings.targetCount; currentState = MENU_STATE_TARGET_COUNT_EDIT; break;
+        case 1: editOriginalValue = settings.preparationDelay; currentState = MENU_STATE_PREP_DELAY_EDIT; break;
+        case 2: editOriginalValue = settings.screensaverTimeout; currentState = MENU_STATE_SCREENSAVER_EDIT; break;
+        case 3: editOriginalValue = static_cast<int>(settings.language); currentState = MENU_STATE_LANGUAGE_EDIT; break;
         case 4: currentState = MENU_STATE_MAIN_CAT; break;
         }
         displayNeedsUpdate = true;
@@ -609,21 +548,21 @@ bool menuTick(unsigned long currentMillis)
       break;
 
     case MENU_STATE_TARGET_COUNT_EDIT:
-      if (startPressed && configuredTargetCount < MAX_TARGETS)
+      if (startPressed && settings.targetCount < MAX_TARGETS)
       {
-        configuredTargetCount++;
+        settings.targetCount++;
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         displayNeedsUpdate = true;
       }
-      if (stopPressed && configuredTargetCount > 1)
+      if (stopPressed && settings.targetCount > 1)
       {
-        configuredTargetCount--;
+        settings.targetCount--;
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         displayNeedsUpdate = true;
       }
       if (resetShortPress)
       {
-        storageSaveTargetCount(configuredTargetCount);
+        storageSaveTargetCount(settings.targetCount);
         buzzerPlay(BuzzerPattern::Confirm, currentMillis);
         currentState = MENU_STATE_TARGET_MENU;
         displayNeedsUpdate = true;
@@ -636,12 +575,12 @@ bool menuTick(unsigned long currentMillis)
       int curIdx = 0;
       for (int i = 0; i < 14; i++)
       {
-        if (options[i] == configuredPreparationDelay)
+        if (options[i] == settings.preparationDelay)
         {
           curIdx = i;
           break;
         }
-        if (options[i] < configuredPreparationDelay)
+        if (options[i] < settings.preparationDelay)
         {
           curIdx = i;
         }
@@ -649,21 +588,20 @@ bool menuTick(unsigned long currentMillis)
       if (startPressed)
       {
         curIdx = (curIdx + 1) % 14;
-        configuredPreparationDelay = options[curIdx];
+        settings.preparationDelay = options[curIdx];
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         displayNeedsUpdate = true;
       }
       if (stopPressed)
       {
         curIdx = (curIdx - 1 + 14) % 14;
-        configuredPreparationDelay = options[curIdx];
+        settings.preparationDelay = options[curIdx];
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         displayNeedsUpdate = true;
       }
       if (resetShortPress)
       {
-        storageSavePreparationDelay(configuredPreparationDelay);
-        roundControllerSetPreparationDelay(configuredPreparationDelay);
+        storageSavePreparationDelay(settings.preparationDelay);
         buzzerPlay(BuzzerPattern::Confirm, currentMillis);
         currentState = MENU_STATE_TARGET_MENU;
         displayNeedsUpdate = true;
@@ -678,7 +616,7 @@ bool menuTick(unsigned long currentMillis)
       int curIdx = 2;
       for (int i = 0; i < 5; i++)
       {
-        if (options[i] == configuredScreensaverTimeout)
+        if (options[i] == settings.screensaverTimeout)
         {
           curIdx = i;
           break;
@@ -687,21 +625,20 @@ bool menuTick(unsigned long currentMillis)
       if (startPressed)
       {
         curIdx = (curIdx + 1) % 5;
-        configuredScreensaverTimeout = options[curIdx];
+        settings.screensaverTimeout = options[curIdx];
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         displayNeedsUpdate = true;
       }
       if (stopPressed)
       {
         curIdx = (curIdx - 1 + 5) % 5;
-        configuredScreensaverTimeout = options[curIdx];
+        settings.screensaverTimeout = options[curIdx];
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         displayNeedsUpdate = true;
       }
       if (resetShortPress)
       {
-        storageSaveScreensaverTimeout(configuredScreensaverTimeout);
-        roundControllerSetScreensaverTimeout(configuredScreensaverTimeout);
+        storageSaveScreensaverTimeout(settings.screensaverTimeout);
         buzzerPlay(BuzzerPattern::Confirm, currentMillis);
         currentState = MENU_STATE_TARGET_MENU;
         displayNeedsUpdate = true;
@@ -712,15 +649,15 @@ bool menuTick(unsigned long currentMillis)
     case MENU_STATE_LANGUAGE_EDIT:
       if (startPressed || stopPressed)
       {
-        configuredLanguage = (configuredLanguage == Language::DE) ? Language::EN : Language::DE;
-        i18nSetLanguage(configuredLanguage);
+        settings.language = (settings.language == Language::DE) ? Language::EN : Language::DE;
+        i18nSetLanguage(settings.language);
         buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
         displayNeedsUpdate = true;
       }
       if (resetShortPress)
       {
-        storageSaveLanguage((int)configuredLanguage);
-        i18nSetLanguage(configuredLanguage);
+        storageSaveLanguage((int)settings.language);
+        i18nSetLanguage(settings.language);
         buzzerPlay(BuzzerPattern::Confirm, currentMillis);
         currentState = MENU_STATE_TARGET_MENU;
         displayNeedsUpdate = true;
@@ -890,7 +827,7 @@ bool menuTick(unsigned long currentMillis)
           displayUpdateConfirmation(STR_OUTBOX_STORAGE_ERROR, STR_OUTBOX_SERVICE, STR_OUTBOX_BLOCKED, STR_EDIT_CANCEL);
           break;
         }
-        roundControllerClearMatchSession();
+        clearMatchSession();
         buzzerPlay(BuzzerPattern::Confirm, currentMillis);
         currentState = MENU_STATE_MAINTENANCE;
         displayNeedsUpdate = true;
@@ -981,19 +918,19 @@ bool menuTick(unsigned long currentMillis)
   if (displayNeedsUpdate || currentState != lastState ||
       (currentState == MENU_STATE_MAIN_CAT && mainCatIndex != lastMainCat) ||
       (currentState == MENU_STATE_TARGET_MENU && targetSubIndex != lastTargetSub) ||
-      (currentState == MENU_STATE_TARGET_COUNT_EDIT && configuredTargetCount != lastTargetCount) ||
-      (currentState == MENU_STATE_SCREENSAVER_EDIT && configuredScreensaverTimeout != lastScreensaverTimeout) ||
+      (currentState == MENU_STATE_TARGET_COUNT_EDIT && settings.targetCount != lastTargetCount) ||
+      (currentState == MENU_STATE_SCREENSAVER_EDIT && settings.screensaverTimeout != lastScreensaverTimeout) ||
       (currentState == MENU_STATE_NET_MENU && netItemIndex != lastNetItem) ||
       (currentState == MENU_STATE_TEST_MENU && testSelectIndex != lastTestSelect))
   {
     lastState = currentState;
     lastMainCat = mainCatIndex;
     lastTargetSub = targetSubIndex;
-    lastTargetCount = configuredTargetCount;
-    lastScreensaverTimeout = configuredScreensaverTimeout;
+    lastTargetCount = settings.targetCount;
+    lastScreensaverTimeout = settings.screensaverTimeout;
     lastNetItem = netItemIndex;
     lastTestSelect = testSelectIndex;
-    menuUpdateDisplay();
+    menuUpdateDisplay(settings);
   }
 
 

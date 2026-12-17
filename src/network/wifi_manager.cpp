@@ -1,3 +1,4 @@
+#include "network_defaults.h"
 #include "wifi_manager.h"
 #include "network.h"
 #include "wps_start.h"
@@ -8,7 +9,6 @@
 #include "display.h"
 #include "ui_strings.h"
 #include "storage.h"
-#include "config.h"
 #include "button.h"
 #include "watchdog.h"
 #include "round_controller.h"

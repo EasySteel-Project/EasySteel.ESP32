@@ -1,12 +1,14 @@
+#include "network_defaults.h"
+#include "domain_limits.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <conio.h>
 #include "host.h"
+#include "hw_pins.h"
 #include "WiFi.h"
 #include "round_controller.h"
 #include "scoring_rules.h"
 #include "round_result.h"
-#include "menu.h"
 #include "network.h"
 #include "offline_buffer.h"
 #include "remote_control.h"
@@ -25,6 +27,7 @@ extern void onSensorHitIdx(int target);
 namespace
 {
 Button startButton(BTN_START_PIN), stopButton(BTN_STOP_PIN), resetButton(BTN_RESET_PIN);
+RoundSettings roundSettings;
 HwButtons buttons{startButton, stopButton, resetButton};
 struct HeldButton { int pin; unsigned long releasedAt; };
 HeldButton held{-1, 0};
@@ -271,8 +274,9 @@ int run(int argc, char** argv)
   startButton.init(); stopButton.init(); resetButton.init();
   displayInit();
   remoteControlInit();
-  roundControllerInit(buttons);
-  menuSetLanguage(Language::EN);
+  roundControllerInit(buttons, roundSettings);
+  roundSettings.language = Language::EN;
+  i18nSetLanguage(roundSettings.language);
   tcpClientInit();
   hostEmitCurrentOled();
   std::cout << "EasySteel SIMULATOR | " << id << " | " << server << ':' << port
@@ -418,7 +422,7 @@ int run(int argc, char** argv)
               if (command == "targets")
               {
                 if (value < 1 || value > MAX_TARGETS) { throw std::runtime_error("targets must be 1..5"); }
-                menuSetTargetCount(value);
+                roundSettings.targetCount = value;
                 networkSendEvent("settings_changed", -1, 0);
               }
             }

@@ -1,3 +1,4 @@
+#include "domain_limits.h"
 #include "display.h"
 #include <cstring>
 #include "network.h"

@@ -1,5 +1,5 @@
+#include "hw_pins.h"
 #include "Arduino.h"
-#include "config.h"
 
 int testBuzzerHighCount = 0;
 

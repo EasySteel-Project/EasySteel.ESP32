@@ -46,7 +46,7 @@ Contribution and security-reporting rules are documented in [CONTRIBUTING.md](CO
 
 ## Supported reference hardware
 
-- ESP32 DevKit/NodeMCU-compatible 30-pin board using the pin map in `include/core/config.h`
+- ESP32 DevKit/NodeMCU-compatible 30-pin board using the pin map in `include/hardware/hw_pins.h`
 - Five LM393-based target sensor modules through 5 V to 3.3 V level conversion
 - SH1106 128×64 I2C OLED at address `0x3C`
 - Three active-low physical buttons

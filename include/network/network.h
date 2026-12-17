@@ -1,6 +1,6 @@
 #pragma once
 
-#include "config.h"
+#include <Arduino.h>
 
 /// True while the setup portal or WPS owns the device.
 bool networkIsProvisioning();

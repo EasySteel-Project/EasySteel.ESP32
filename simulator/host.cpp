@@ -1,7 +1,9 @@
+#include "network_defaults.h"
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
 #include "host.h"
+#include "hw_pins.h"
 #include "WiFi.h"
 #include "network.h"
 #include "tcp_client.h"

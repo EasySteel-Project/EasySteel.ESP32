@@ -1,3 +1,5 @@
+#include "hw_pins.h"
+#include "domain_limits.h"
 #include "leds.h"
 #ifndef UNIT_TEST
 #include "driver/gpio.h"

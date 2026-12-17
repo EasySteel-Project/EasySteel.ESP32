@@ -13,8 +13,8 @@ The hardware remains fully operational without Wi-Fi and without a desktop appli
 ```text
 .
 ├── include/
-│   ├── core/       Round controller, scoring, display, menu, and storage
-│   ├── hardware/   Buttons, sensors, LEDs, buzzer, and watchdog
+│   ├── core/       Round controller, settings, scoring, screen formatting, and menu
+│   ├── hardware/   Pins, buttons, sensors, LEDs, buzzer, watchdog, OLED, and NVS
 │   └── network/    Wi-Fi, web/OTA, TCP protocol, and queues
 ├── src/
 │   ├── main.cpp
@@ -26,6 +26,14 @@ The hardware remains fully operational without Wi-Fi and without a desktop appli
 └── platformio.ini
 ```
 
+The firmware and simulator each own one [RoundSettings](../include/core/round_settings.h)
+instance for the lifetime of the controller. The controller loads it at boot
+and passes it to the menu during edits. The menu calls back after a successful
+outbox clear. Scoring and settings depend on [domain limits](../include/core/domain_limits.h)
+without Arduino headers. [GPIO assignments](../include/hardware/hw_pins.h) and
+[network defaults](../include/network/network_defaults.h) belong to their adapters.
+Protocol tests serialize directly to a fixed buffer without a WiFiClient.
+
 | Module | Responsibility |
 |---|---|
 | [`round_controller`](../src/core/round_controller.cpp) | Round lifecycle, physical user inputs, hit processing, result scoring, and display scheduling |
@@ -35,11 +43,11 @@ The hardware remains fully operational without Wi-Fi and without a desktop appli
 | [`round_result`](../src/core/round_result.cpp) | Strictly single-consumption confirmed or discarded round results |
 | [`training_result`](../src/core/training_result.cpp) | Stable volatile snapshots for non-authoritative phone-local Solo Training history |
 | [`sensor_isr`](../src/hardware/sensor_isr.cpp) | Hardware interrupts, debounce, crosstalk suppression, and chronological hit FIFO |
-| [`display`](../src/core/display.cpp) | SH1106 OLED rendering, split views, menu UI, and screensaver |
+| [`display`](../src/hardware/display.cpp) | SH1106 OLED rendering, split views, menu UI, and screensaver |
 | [`network`](../src/network/network.cpp) | Wi-Fi operational modes and coordination of HTTP, OTA, and TCP |
 | [`remote_control`](../src/network/remote_control.cpp) | Physical PIN release, one-phone session, PC priority, timeouts, and bounded command slot |
 | [`tcp_client`](../src/network/tcp_client.cpp) | Non-blocking event transmission, reconnection, and result ACK handling |
-| [`storage`](../src/core/storage.cpp) | Persistent device configuration in ESP32 Preferences/NVS |
+| [`storage`](../src/hardware/storage.cpp) | Persistent device configuration in ESP32 Preferences/NVS |
 
 ## 3. Round State Machine
 
@@ -206,14 +214,14 @@ Holding the Reset button for 2.0 seconds during boot clears Wi-Fi credentials on
 
 | Constant | Value | Source |
 |---|---:|---|
-| `ROUND_TIMEOUT_MS` | 30,000 ms | [`config.h`](../include/core/config.h) |
-| `START_DELAY_MIN_MS` | 1,000 ms | `config.h` |
-| `START_DELAY_MAX_MS` | 4,001 ms, exclusive | `config.h` |
+| `ROUND_TIMEOUT_MS` | 30,000 ms | [`domain_limits.h`](../include/core/domain_limits.h) |
+| `START_DELAY_MIN_MS` | 1,000 ms | `domain_limits.h` |
+| `START_DELAY_MAX_MS` | 4,001 ms, exclusive | `domain_limits.h` |
 | `FALSE_START_DISPLAY_MS` | 1,200 ms | [`round_state.h`](../include/core/round_state.h) |
-| `SENSOR_DEBOUNCE_DELAY_MS` | 50 ms | `config.h` |
-| `GLOBAL_CROSSTALK_LIMIT_MS` | 25 ms | `config.h` |
-| `MENU_HOLD_MS` | 1,500 ms | `config.h` |
-| `WIFI_CONNECT_TIMEOUT_MS` | 10,000 ms | `config.h` |
+| `SENSOR_DEBOUNCE_DELAY_MS` | 50 ms | `domain_limits.h` |
+| `GLOBAL_CROSSTALK_LIMIT_MS` | 25 ms | `domain_limits.h` |
+| `MENU_HOLD_MS` | 1,500 ms | `domain_limits.h` |
+| `WIFI_CONNECT_TIMEOUT_MS` | 10,000 ms | `network_defaults.h` |
 | Wi-Fi retry interval | 5,000 ms minimum, only in Standby outside maintenance | `wifi_manager.cpp`, `wifi_reconnect_policy.h` |
 | `IP_TIMEOUT_MS` | 20,000 ms | `wifi_manager.cpp` |
 | `WPS_PAIRING_TIMEOUT_MS` | 120,000 ms | `wifi_manager.cpp` |

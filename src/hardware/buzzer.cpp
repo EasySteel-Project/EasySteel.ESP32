@@ -1,5 +1,5 @@
+#include "hw_pins.h"
 #include "buzzer.h"
-#include "config.h"
 
 static unsigned long stepStartTime = 0;
 static const uint16_t *currentSteps = nullptr;

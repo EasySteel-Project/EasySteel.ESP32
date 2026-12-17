@@ -1,3 +1,5 @@
+#include "hw_pins.h"
+#include "domain_limits.h"
 #include "round_controller.h"
 #include "buzzer.h"
 #include "button.h"
@@ -15,6 +17,7 @@
 #include "offline_buffer.h"
 #include <cstring>
 
+static RoundSettings* settings = nullptr;
 static Button* btnStart = nullptr;
 static Button* btnStop = nullptr;
 static Button* btnReset = nullptr;
@@ -80,7 +83,7 @@ static bool acceptedHits[MAX_TARGETS] = {};
 
 static void sendRoundEvent(const char *event, int target, unsigned long timeMs)
 {
-  if (roundModePublishesEvents(menuGetRoundMode()))
+  if (roundModePublishesEvents(settings->mode))
   {
     networkSendEvent(event, target, timeMs);
   }
@@ -88,7 +91,7 @@ static void sendRoundEvent(const char *event, int target, unsigned long timeMs)
 
 static bool isMatchRound()
 {
-  if (roundModeUsesLocalResult(menuGetRoundMode(), currentRoundIsSoloTraining))
+  if (roundModeUsesLocalResult(settings->mode, currentRoundIsSoloTraining))
   {
     return false;
   }
@@ -125,9 +128,9 @@ static void renderStandbyScreen()
     lastRoundTimeMs,
     lastRoundPenaltyCount,
     networkIsServerConnected(),
-    menuGetTargetCount(),
-    menuGetRoundMode(),
-    menuGetPreparationDelay()
+    settings->targetCount,
+    settings->mode,
+    settings->preparationDelay
   }, outbox);
 }
 
@@ -137,7 +140,7 @@ static void resetToStandby(bool keepDrill = false)
   roundResultDiscard();
   if (!keepDrill)
   {
-    menuSetRoundMode(RoundMode::Competition);
+    settings->mode = RoundMode::Competition;
   }
   sensorIsrDisable();
   currentState = STANDBY;
@@ -206,14 +209,14 @@ static void updateFinishedDisplay()
   {
     roundDisplay::showConfirmationFailure(endTime, offlineBufferHasStorageError());
   }
-  else if (menuGetRoundMode() == RoundMode::ReactionDrill)
+  else if (settings->mode == RoundMode::ReactionDrill)
   {
     int target = recordedHitCount > 0 ? recordedHits[0].targetId : -1;
     roundDisplay::showReaction(endTime, target);
   }
   else if (displayCycleIndex == 0)
   {
-    roundDisplay::showFinished(endTime, penaltyCount, acceptedHits, menuGetTargetCount());
+    roundDisplay::showFinished(endTime, penaltyCount, acceptedHits, settings->targetCount);
   }
   else if (displayCycleIndex <= recordedHitCount)
   {
@@ -225,7 +228,7 @@ static void updateFinishedDisplay()
 
 static int calculateMissedTargets()
 {
-  return scoringRulesCalculateMissedTargets(menuGetTargetCount(), acceptedHits, menuGetRoundMode());
+  return scoringRulesCalculateMissedTargets(settings->targetCount, acceptedHits, settings->mode);
 }
 
 static void updateResultScore()
@@ -268,8 +271,8 @@ static void finishRound(unsigned long totalTimeMs, const char *reason, unsigned 
       static_cast<unsigned long>(esp_random()),
       baseEndTime,
       endTime,
-      static_cast<int>(menuGetRoundMode()),
-      menuGetTargetCount(),
+      static_cast<int>(settings->mode),
+      settings->targetCount,
       automaticMissCount,
       penaltyCount,
       trainingHitMask,
@@ -334,14 +337,14 @@ static void startRound(unsigned long currentMillis)
 
 static void processHits()
 {
-  const RoundMode mode = menuGetRoundMode();
+  const RoundMode mode = settings->mode;
   bool stopPlateHitThisPass = false;
   int i = -1;
   unsigned long hitTime = 0;
 
   while (sensorIsrPopNextHit(i, hitTime))
   {
-    if (!scoringRulesShouldRecordTarget(i, menuGetTargetCount(), mode))
+    if (!scoringRulesShouldRecordTarget(i, settings->targetCount, mode))
       continue;
 
     unsigned long splitTime = hitTime - startTime;
@@ -439,7 +442,7 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
   if (startPressed)
   {
     currentRoundIsSoloTraining = roundModeStartsPhoneTraining(
-      menuGetRoundMode(), remoteControlGetState() == RemoteControlState::Paired,
+      settings->mode, remoteControlGetState() == RemoteControlState::Paired,
       remoteControlIsPcConnected());
     if (isMatchRound() && !offlineBufferCanAccept())
     {
@@ -448,9 +451,9 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
     }
     sendRoundEvent("start_pressed", -1, 0);
     unsigned long randomDelayMs = esp_random() % (START_DELAY_MAX_MS - START_DELAY_MIN_MS) + START_DELAY_MIN_MS;
-    unsigned long prepDelayMs = static_cast<unsigned long>(menuGetPreparationDelay()) * 1000UL;
+    unsigned long prepDelayMs = static_cast<unsigned long>(settings->preparationDelay) * 1000UL;
     countdownId = roundStateNextCountdownId(countdownId);
-    if (menuGetPreparationDelay() > 0)
+    if (settings->preparationDelay > 0)
     {
       randomDelayStartTime = currentMillis + prepDelayMs;
       delayEndTime = randomDelayStartTime + randomDelayMs;
@@ -474,20 +477,22 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
     sensorIsrEnable(true);
     sensorIsrSetRunning(true);
     currentState = DELAY;
-    if (menuGetPreparationDelay() > 0)
+    if (settings->preparationDelay > 0)
     {
       lastPrepClickTime = currentMillis;
       buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
     }
-    roundDisplay::showPreparation(menuGetPreparationDelay());
+    roundDisplay::showPreparation(settings->preparationDelay);
   }
 }
 
 // --- Public API ---
 
 
-void roundControllerInit(HwButtons& buttons)
+void roundControllerInit(HwButtons& buttons, RoundSettings& initialSettings)
 {
+  settings = &initialSettings;
+  *settings = RoundSettings{};
   btnStart = &buttons.start;
   btnStop = &buttons.stop;
   btnReset = &buttons.reset;
@@ -497,14 +502,14 @@ void roundControllerInit(HwButtons& buttons)
   buzzerInit();
   ledsInit();
 
-  int targetCount = storageLoadTargetCount();
-  menuSetTargetCount(targetCount);
+  settings->targetCount = storageLoadTargetCount();
 
-  menuSetScreensaverTimeout(storageLoadScreensaverTimeout());
-  menuSetPreparationDelay(storageLoadPreparationDelay());
+  settings->screensaverTimeout = storageLoadScreensaverTimeout();
+  settings->setPreparationDelay(storageLoadPreparationDelay());
 
   int lang = storageLoadLanguage();
-  menuSetLanguage(lang == 1 ? Language::EN : Language::DE);
+  settings->language = lang == 1 ? Language::EN : Language::DE;
+  i18nSetLanguage(settings->language);
 
   for (int i = 0; i < MAX_TARGETS; i++)
   {
@@ -521,17 +526,17 @@ void roundControllerInit(HwButtons& buttons)
 
 int roundControllerGetScreensaverTimeout()
 {
-  return menuGetScreensaverTimeout();
+  return settings->screensaverTimeout;
 }
 
 void roundControllerSetScreensaverTimeout(int minutes)
 {
-  menuSetScreensaverTimeout(minutes);
+  settings->screensaverTimeout = minutes;
 }
 
 int roundControllerGetTargetCount()
 {
-  return menuGetTargetCount();
+  return settings->targetCount;
 }
 
 bool roundControllerIsIdle()
@@ -595,7 +600,7 @@ void roundControllerTick(unsigned long currentMillis)
   if (currentState == MENU)
   {
     lastActivityTime = currentMillis;
-    if (!menuTick(currentMillis))
+    if (!menuTick(currentMillis, *settings, roundControllerClearMatchSession))
     {
       resetToStandby(true);
     }
@@ -665,7 +670,7 @@ void roundControllerTick(unsigned long currentMillis)
       }
       else if (currentState == FINISHED)
       {
-        if (!roundModeUsesLocalResult(menuGetRoundMode(), currentRoundIsSoloTraining)) { return; }
+        if (!roundModeUsesLocalResult(settings->mode, currentRoundIsSoloTraining)) { return; }
         resetToStandby(true);
         handleStandbyInput(currentMillis, true);
         inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
@@ -688,7 +693,7 @@ void roundControllerTick(unsigned long currentMillis)
     {
       if (currentState == FINISHED)
       {
-        if (!roundModeUsesLocalResult(menuGetRoundMode(), currentRoundIsSoloTraining)) { return; }
+        if (!roundModeUsesLocalResult(settings->mode, currentRoundIsSoloTraining)) { return; }
         resetToStandby();
         sendRoundEvent("reset", -1, 0);
         inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
@@ -723,14 +728,14 @@ void roundControllerTick(unsigned long currentMillis)
     // Do not clear the outbox, context or button state (including menu chords).
     if (resetPressed)
     {
-      if (menuGetRoundMode() == RoundMode::ReactionDrill)
+      if (settings->mode == RoundMode::ReactionDrill)
       {
         resetToStandby();
       }
       sendRoundEvent("reset", -1, 0);
     }
     if ((!isMatchRound() || (offlineBufferGetCount() == 0 && !offlineBufferHasStorageError())) &&
-        menuGetScreensaverTimeout() > 0 && currentMillis - lastActivityTime >= (unsigned long)menuGetScreensaverTimeout() * 60000UL)
+        settings->screensaverTimeout > 0 && currentMillis - lastActivityTime >= (unsigned long)settings->screensaverTimeout * 60000UL)
     {
       screensaverActive = true;
       roundDisplay::tickScreensaver(currentMillis, networkGetDeviceName().c_str(), networkIsServerConnected());
@@ -876,7 +881,7 @@ void roundControllerTick(unsigned long currentMillis)
       return;
     }
 
-    if (menuGetRoundMode() == RoundMode::ReactionDrill)
+    if (settings->mode == RoundMode::ReactionDrill)
     {
       // Reaction Drill: First hit on any target ends the drill immediately
       if (recordedHitCount > 0)
@@ -924,7 +929,7 @@ void roundControllerTick(unsigned long currentMillis)
         }
       }
 
-      roundDisplay::showRunning(dispTimeMs, progress, acceptedHits, menuGetTargetCount());
+      roundDisplay::showRunning(dispTimeMs, progress, acceptedHits, settings->targetCount);
     }
     break;
 
@@ -941,7 +946,7 @@ void roundControllerTick(unsigned long currentMillis)
 
     if (resetHoldActive && btnReset->isDown() && !resetLongHandled)
     {
-      if (roundModeAllowsResultReview(menuGetRoundMode()) && !resetDiscardShown && currentMillis - resetPressTime >= 500)
+      if (roundModeAllowsResultReview(settings->mode) && !resetDiscardShown && currentMillis - resetPressTime >= 500)
       {
         resetDiscardShown = true;
         roundDisplay::showDiscardWarning();
@@ -963,7 +968,7 @@ void roundControllerTick(unsigned long currentMillis)
     {
       resetHoldActive = false;
       // Releasing after the discard warning cancels the gesture, never confirms.
-      if (roundModeAllowsResultReview(menuGetRoundMode()) && currentMillis - resetPressTime >= 500)
+      if (roundModeAllowsResultReview(settings->mode) && currentMillis - resetPressTime >= 500)
       {
         updateFinishedDisplay();
         return;
@@ -997,7 +1002,7 @@ void roundControllerTick(unsigned long currentMillis)
 
     if (startPressed)
     {
-      if (menuGetRoundMode() == RoundMode::ReactionDrill)
+      if (settings->mode == RoundMode::ReactionDrill)
       {
         // Discard the local reaction time before starting the next attempt.
         resetToStandby(true);
@@ -1045,7 +1050,7 @@ void roundControllerTick(unsigned long currentMillis)
       {
         stopLongHandled = true;
         stopHoldActive = false;
-        if (!roundModeAllowsResultReview(menuGetRoundMode()))
+        if (!roundModeAllowsResultReview(settings->mode))
         {
           return;
         }
@@ -1062,7 +1067,7 @@ void roundControllerTick(unsigned long currentMillis)
     if (btnStop->wasReleased() && !stopLongHandled && stopHoldActive)
     {
       stopHoldActive = false;
-      if (!roundModeAllowsResultReview(menuGetRoundMode()))
+      if (!roundModeAllowsResultReview(settings->mode))
       {
         return;
       }
@@ -1099,7 +1104,7 @@ State roundControllerGetState()
 
 int roundControllerGetRoundMode()
 {
-  return static_cast<int>(menuGetRoundMode());
+  return static_cast<int>(settings->mode);
 }
 
 bool roundControllerSetRoundMode(int mode)
@@ -1108,7 +1113,7 @@ bool roundControllerSetRoundMode(int mode)
   {
     return false;
   }
-  menuSetRoundMode(static_cast<RoundMode>(mode));
+  settings->mode = static_cast<RoundMode>(mode);
   lastActivityTime = millis();
   if (screensaverActive)
   {
@@ -1164,16 +1169,15 @@ unsigned long roundControllerGetStartDelayRemainingMs(unsigned long currentMilli
 
 int roundControllerGetPreparationDelay()
 {
-  return menuGetPreparationDelay();
+  return settings->preparationDelay;
 }
 
 bool roundControllerSetPreparationDelay(int seconds)
 {
-  if ((currentState != STANDBY && currentState != MENU) || seconds < 0 || seconds > 30)
+  if ((currentState != STANDBY && currentState != MENU) || !settings->setPreparationDelay(seconds))
   {
     return false;
   }
-  menuSetPreparationDelay(seconds);
   storageSavePreparationDelay(seconds);
   if (currentState == STANDBY && !screensaverActive && !networkIsProvisioning())
   {

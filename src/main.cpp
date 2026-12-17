@@ -1,4 +1,5 @@
-#include "config.h"
+#include "hw_pins.h"
+#include "domain_limits.h"
 #include "display.h"
 #include "network.h"
 #include "web_server.h"
@@ -56,8 +57,9 @@ void setup()
 
   displayInit();
 
+  static RoundSettings roundSettings;
   HwButtons buttons{btnStart, btnStop, btnReset};
-  roundControllerInit(buttons);
+  roundControllerInit(buttons, roundSettings);
 
   // Hold Reset button continuously for 2s on boot → reset WiFi credentials (ignore if waking up from deep sleep!)
   if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT0)

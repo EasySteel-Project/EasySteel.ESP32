@@ -1,3 +1,4 @@
+#include "domain_limits.h"
 #include <unity.h>
 #include "storage.h"
 #include "storage.cpp"
@@ -38,7 +39,7 @@ void test_storage_device_fallback_name(void) {
 
     TEST_ASSERT_EQUAL_STRING("DefaultTarget", name.c_str());
     TEST_ASSERT_EQUAL_STRING("", ip.c_str());
-    TEST_ASSERT_EQUAL(53421, port); // Default port from config.h
+    TEST_ASSERT_EQUAL(53421, port); // Default port from network_defaults.h
 }
 
 void test_storage_device_save_and_load(void) {

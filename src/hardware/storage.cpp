@@ -1,6 +1,7 @@
+#include "network_defaults.h"
+#include "domain_limits.h"
 #include "storage.h"
 #include "round_mode.h"
-#include "config.h"
 
 #include <Preferences.h>
 #include <cstring>

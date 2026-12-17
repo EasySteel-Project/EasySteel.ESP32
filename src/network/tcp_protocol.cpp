@@ -519,28 +519,3 @@ bool tcpProtocolParseServerMessage(
   message.type = TcpServerMessageType::Unknown;
   return true;
 }
-
-void tcpProtocolWriteEvent(
-  WiFiClient &client,
-  const String &chipId,
-  const String &deviceName,
-  const char *event,
-  int target,
-  unsigned long timeMs,
-  int targetCount,
-  const char *runId,
-  unsigned long rawTimeMs,
-  int missCount,
-  int penaltyCount,
-  const char *contextId,
-  uint32_t sequence)
-{
-  char buffer[TCP_EVENT_MAX_BYTES] = {};
-  const size_t length = tcpProtocolSerializeEvent(
-    buffer, sizeof(buffer), chipId, deviceName, event, target, timeMs,
-    targetCount, runId, rawTimeMs, missCount, penaltyCount, contextId, sequence);
-  if (length > 0)
-  {
-    client.write(reinterpret_cast<const uint8_t *>(buffer), length);
-  }
-}

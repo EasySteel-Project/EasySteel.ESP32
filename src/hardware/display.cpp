@@ -1,3 +1,4 @@
+#include "hw_pins.h"
 #include "display.h"
 #include "ui_strings.h"
 #include "buzzer.h"

@@ -1,3 +1,5 @@
+#include "hw_pins.h"
+#include "domain_limits.h"
 #include "sensor_isr.h"
 
 // Registration is owned by the main loop, not by the interrupt handlers.

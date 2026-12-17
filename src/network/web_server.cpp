@@ -1,3 +1,5 @@
+#include "network_defaults.h"
+#include "domain_limits.h"
 #include "web_server.h"
 #include "web_pages.h"
 #include "training_page.h"

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "config.h"
-
 /// Initialize LED hardware pins (red + green targets).
 void ledsInit();
 

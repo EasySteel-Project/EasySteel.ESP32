@@ -1,7 +1,6 @@
 #include <unity.h>
 #include <ArduinoJson.h>
 #include "Arduino.h"
-#include "WiFiClient.h"
 #include "mock_globals.cpp"
 #include "tcp_protocol.h"
 #include "tcp_protocol.cpp"
@@ -22,22 +21,11 @@ std::string buildJsonEvent(
     const char *contextId = nullptr,
     uint32_t sequence = 0)
 {
-    WiFiClient client;
-    tcpProtocolWriteEvent(
-        client,
-        chipId,
-        deviceName,
-        event,
-        target,
-        timeMs,
-        targetCount,
-        runId,
-        rawTimeMs,
-        missCount,
-        penaltyCount,
-        contextId,
-        sequence);
-    return client.writtenData;
+    char buffer[TCP_EVENT_MAX_BYTES] = {};
+    const size_t length = tcpProtocolSerializeEvent(
+        buffer, sizeof(buffer), chipId, deviceName, event, target, timeMs,
+        targetCount, runId, rawTimeMs, missCount, penaltyCount, contextId, sequence);
+    return std::string(buffer, length);
 }
 
 void assertJsonEquivalence(

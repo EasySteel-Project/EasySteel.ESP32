@@ -1,6 +1,5 @@
 #pragma once
 
-#include "config.h"
 #include "round_mode.h"
 
 /// Initialize display hardware. Returns true if display was detected.

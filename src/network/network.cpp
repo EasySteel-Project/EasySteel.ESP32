@@ -1,3 +1,4 @@
+#include "network_defaults.h"
 #include "network.h"
 #include "wifi_manager.h"
 #include "web_server.h"

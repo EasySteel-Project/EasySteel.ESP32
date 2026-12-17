@@ -1,8 +1,8 @@
+#include "domain_limits.h"
 #include <unity.h>
 #include "round_controller.h"
 #include "round_result.h"
 #include "storage.h"
-#include "menu.h"
 #include "button.h"
 #include "remote_control.h"
 #include "offline_buffer.h"
@@ -22,6 +22,7 @@ extern int testSplitIndex, testSplitTarget;
 extern bool testFinishedHitMask[MAX_TARGETS];
 extern char testConfirmationTitle[64], testConfirmationLine1[64], testConfirmationLine2[64], testConfirmationFooter[64];
 static Button startButton(14), stopButton(12), resetButton(13);
+static RoundSettings roundSettings;
 static HwButtons buttons{startButton, stopButton, resetButton};
 
 static void tick(unsigned long time)
@@ -70,7 +71,7 @@ void setUp()
   testFinishedTime[0] = '\0';
   testSplitIndex = 0;
   remoteControlInit();
-  roundControllerInit(buttons);
+  roundControllerInit(buttons, roundSettings);
 }
 void tearDown() {}
 
@@ -404,9 +405,9 @@ void test_settings_survive_boot_and_menu_exit_without_edits()
   storageSaveRoundMode(2);
   storageSaveScreensaverTimeout(15);
   storageSavePreparationDelay(10);
-  roundControllerInit(buttons);
+  roundControllerInit(buttons, roundSettings);
   TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
-  TEST_ASSERT_EQUAL(15, menuGetScreensaverTimeout());
+  TEST_ASSERT_EQUAL(15, roundSettings.screensaverTimeout);
   TEST_ASSERT_EQUAL(10, roundControllerGetPreparationDelay());
   // Hold the real entry chord, then release it before exiting the main menu.
   edge(stopButton, true); edge(resetButton, true);
@@ -417,7 +418,7 @@ void test_settings_survive_boot_and_menu_exit_without_edits()
   TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
   TEST_ASSERT_EQUAL(2, storageLoadRoundMode());
   TEST_ASSERT_EQUAL(15, storageLoadScreensaverTimeout());
-  roundControllerInit(buttons);
+  roundControllerInit(buttons, roundSettings);
   TEST_ASSERT_EQUAL(0, roundControllerGetRoundMode());
   TEST_ASSERT_EQUAL(15, roundControllerGetScreensaverTimeout());
 }
@@ -512,26 +513,26 @@ void test_menu_cancel_restores_all_values_and_language_preview()
   enterSettings();
   for (int setting = 0; setting < 4; setting++)
   {
-    const int targets = menuGetTargetCount();
-    const int delay = menuGetPreparationDelay();
-    const int timeout = menuGetScreensaverTimeout();
-    const Language language = menuGetLanguage();
+    const int targets = roundSettings.targetCount;
+    const int delay = roundSettings.preparationDelay;
+    const int timeout = roundSettings.screensaverTimeout;
+    const Language language = roundSettings.language;
     click(resetButton);
     click(stopButton);
     holdReset();
-    TEST_ASSERT_EQUAL(targets, menuGetTargetCount());
-    TEST_ASSERT_EQUAL(delay, menuGetPreparationDelay());
-    TEST_ASSERT_EQUAL(timeout, menuGetScreensaverTimeout());
-    TEST_ASSERT_EQUAL(language, menuGetLanguage());
+    TEST_ASSERT_EQUAL(targets, roundSettings.targetCount);
+    TEST_ASSERT_EQUAL(delay, roundSettings.preparationDelay);
+    TEST_ASSERT_EQUAL(timeout, roundSettings.screensaverTimeout);
+    TEST_ASSERT_EQUAL(language, roundSettings.language);
     TEST_ASSERT_EQUAL(language, i18nGetLanguage());
     click(stopButton);
   }
   holdReset(); holdReset();
-  roundControllerInit(buttons);
-  TEST_ASSERT_EQUAL(5, menuGetTargetCount());
-  TEST_ASSERT_EQUAL(0, menuGetPreparationDelay());
-  TEST_ASSERT_EQUAL(5, menuGetScreensaverTimeout());
-  TEST_ASSERT_EQUAL(Language::DE, menuGetLanguage());
+  roundControllerInit(buttons, roundSettings);
+  TEST_ASSERT_EQUAL(5, roundSettings.targetCount);
+  TEST_ASSERT_EQUAL(0, roundSettings.preparationDelay);
+  TEST_ASSERT_EQUAL(5, roundSettings.screensaverTimeout);
+  TEST_ASSERT_EQUAL(Language::DE, roundSettings.language);
 }
 
 void test_menu_apply_persists_and_later_cancel_keeps_applied_value()
@@ -540,10 +541,10 @@ void test_menu_apply_persists_and_later_cancel_keeps_applied_value()
   click(resetButton); click(stopButton); click(resetButton);
   TEST_ASSERT_EQUAL(4, storageLoadTargetCount());
   click(resetButton); click(stopButton); holdReset();
-  TEST_ASSERT_EQUAL(4, menuGetTargetCount());
+  TEST_ASSERT_EQUAL(4, roundSettings.targetCount);
   holdReset(); holdReset();
-  roundControllerInit(buttons);
-  TEST_ASSERT_EQUAL(4, menuGetTargetCount());
+  roundControllerInit(buttons, roundSettings);
+  TEST_ASSERT_EQUAL(4, roundSettings.targetCount);
 }
 
 void test_maintenance_clear_requires_selection_and_can_be_cancelled()

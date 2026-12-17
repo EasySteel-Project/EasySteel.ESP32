@@ -1,12 +1,13 @@
 #pragma once
 
-#include "config.h"
+#include "domain_limits.h"
 #include "hw_context.h"
+#include "round_settings.h"
 #include "round_state.h"
 #include "training_result.h"
 
-/// Initialize round hardware and controller state.
-void roundControllerInit(HwButtons& buttons);
+/// Buttons and settings must outlive the controller.
+void roundControllerInit(HwButtons& buttons, RoundSettings& settings);
 
 /// Advance the round controller. Call every loop iteration.
 void roundControllerTick(unsigned long currentMillis);

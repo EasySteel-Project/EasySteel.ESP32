@@ -1,7 +1,7 @@
+#include "hw_pins.h"
 #include <unity.h>
 #include "Arduino.h"
 #include "buzzer.h"
-#include "config.h"
 #include "mock_globals.cpp"
 
 static int buzzerOutput = LOW;

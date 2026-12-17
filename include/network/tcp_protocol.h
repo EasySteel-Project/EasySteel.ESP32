@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Arduino.h>
-#include <WiFiClient.h>
 
 constexpr int TCP_PROTOCOL_VERSION = 1;
 constexpr size_t TCP_EVENT_MAX_BYTES = 1024;
@@ -73,19 +72,3 @@ bool tcpProtocolParseServerMessage(
   const char *json,
   size_t length,
   TcpServerMessage& message);
-
-/// Compatibility helper used by host-side protocol tests.
-void tcpProtocolWriteEvent(
-  WiFiClient &client,
-  const String &chipId,
-  const String &deviceName,
-  const char *event,
-  int target,
-  unsigned long timeMs,
-  int targetCount,
-  const char *runId = nullptr,
-  unsigned long rawTimeMs = 0,
-  int missCount = 0,
-  int penaltyCount = 0,
-  const char *contextId = nullptr,
-  uint32_t sequence = 0);

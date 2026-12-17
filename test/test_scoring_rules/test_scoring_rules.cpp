@@ -1,6 +1,20 @@
+#include "round_settings.h"
 #include <unity.h>
 #include "scoring_rules.h"
 #include "scoring_rules.cpp"
+
+void test_round_settings_keep_last_valid_delay_and_are_independent()
+{
+    RoundSettings first;
+    RoundSettings second;
+    TEST_ASSERT_EQUAL_INT(MAX_TARGETS, first.targetCount);
+    TEST_ASSERT_TRUE(first.setPreparationDelay(30));
+    TEST_ASSERT_FALSE(first.setPreparationDelay(31));
+    TEST_ASSERT_FALSE(first.setPreparationDelay(-1));
+    TEST_ASSERT_EQUAL_INT(30, first.preparationDelay);
+    TEST_ASSERT_EQUAL_INT(0, second.preparationDelay);
+    TEST_ASSERT_TRUE(first.setPreparationDelay(0));
+}
 
 void setUp(void) {}
 void tearDown(void) {}
@@ -72,6 +86,7 @@ void test_final_score_caps_time_without_overflow()
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_round_settings_keep_last_valid_delay_and_are_independent);
     RUN_TEST(test_final_score_caps_time_without_overflow);
     RUN_TEST(test_unconfigured_hits_do_not_reduce_missed_target_count);
     RUN_TEST(test_missed_target_count_handles_supported_boundaries);

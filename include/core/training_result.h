@@ -1,6 +1,7 @@
 #pragma once
 
-#include "config.h"
+#include "domain_limits.h"
+
 
 struct TrainingHit
 {
