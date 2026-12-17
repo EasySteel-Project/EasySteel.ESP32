@@ -37,6 +37,9 @@ Protocol tests serialize directly to a fixed buffer without a WiFiClient.
 | Module | Responsibility |
 |---|---|
 | [`round_controller`](../src/core/round_controller.cpp) | Round lifecycle, physical user inputs, hit processing, result scoring, and display scheduling |
+| [RoundGestures](../include/core/round_gestures.h) | Menu chord, short and long presses, discard warning and cancellation |
+| [StandbyScreensaver](../include/core/standby_screensaver.h) | Standby inactivity, display sleep and wake |
+| [Result outbox](../src/core/result_outbox.cpp) | Assign a run ID and persist a physically confirmed result with ordered hits, including while offline |
 | [`round_display`](../src/core/round_display.cpp) | Round screen formatting, localized text, and display driver calls |
 | [`round_state`](../src/core/round_state.cpp) | Pure, natively testable state transitions including false-start handling |
 | [`scoring_rules`](../src/core/scoring_rules.cpp) | Target selection and calculation of missing intermediate plates |
@@ -117,6 +120,11 @@ Open the menu from Standby by holding Stop and Reset together for 1.5 seconds, t
 In a value editor, a short Reset applies and persists the value. Holding Reset for one second cancels that edit and restores the value captured on entry, including a language preview. Previously applied values remain saved. Elsewhere, a one-second Reset returns to the parent menu; at the main menu it exits.
 The 128 x 64 display reserves separate rows for the value, the cancellation hint and the apply action. Result footers explicitly say Confirm, including the split view.
 Clear Outbox is under Maintenance, separate from Hardware Test. Selecting it opens a confirmation that states that unsent results will be deleted and shows their count. Start confirms; Stop or Reset cancels. Clearing also removes the match context.
+After physical confirmation in FINISHED, the controller passes the frozen result,
+context and hits directly to the result outbox. Failed storage leaves the result
+pending. The TCP client reads queued results for delivery and handles retries
+and acknowledgements. It never initiates a result commit.
+
 The pending-transfer status uses `To send: N/20` (`Noch senden: N/20` in German). It counts confirmed queued results still awaiting the PC's durable acknowledgement; a TCP connection alone does not establish delivery.
 
 ### Modes

@@ -130,22 +130,6 @@ void networkSendEvent(const char *event, int target, unsigned long timeMs)
   tcpClientSendEvent(chipId, deviceName, provisioning, event, target, timeMs);
 }
 
-bool networkSendResult(
-  unsigned long rawTimeMs,
-  unsigned long timeMs,
-  int missCount,
-  int penaltyCount,
-  const char *contextId)
-{
-  return tcpClientSendResult(
-    provisioning,
-    rawTimeMs,
-    timeMs,
-    missCount,
-    penaltyCount,
-    contextId);
-}
-
 bool networkIsWiFiConnected()
 {
   return wifiManagerIsConnected();

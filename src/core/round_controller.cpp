@@ -4,12 +4,15 @@
 #include "buzzer.h"
 #include "button.h"
 #include "round_display.h"
+#include "round_gestures.h"
+#include "standby_screensaver.h"
 #include "leds.h"
 #include "menu.h"
 #include "network.h"
 #include "storage.h"
 #include "sensor_isr.h"
 #include "round_result.h"
+#include "result_outbox.h"
 #include "scoring_rules.h"
 #include "round_state.h"
 #include "remote_control.h"
@@ -35,9 +38,8 @@ static unsigned long lastPrepClickTime = 0;
 static unsigned long inputCooldownUntil = 0;
 static constexpr unsigned long INPUT_COOLDOWN_MS = 300;
 
-// --- Auto-Power-Off / Screensaver Tracking ---
-static unsigned long lastActivityTime = 0;
-static bool screensaverActive = false;
+static StandbyScreensaver screensaver;
+static RoundGestures gestures;
 
 // --- Timing and Scoring variables ---
 static unsigned long startTime = 0;                         // Round start timestamp (after delay beep)
@@ -55,26 +57,6 @@ static char currentStageName[32] = "";                      // Current stage nam
 static char currentContextId[48] = "";                      // Opaque match context echoed with confirmed results
 static bool matchSessionActive = false;                     // True when RangeControl is connected or match session is in progress
 
-// --- Button press state-tracking for Long-Press detection ---
-
-static bool startHoldActive = false;
-static unsigned long startPressTime = 0;
-static bool startLongHandled = false;
-
-static bool stopHoldActive = false;
-static unsigned long stopPressTime = 0;
-static bool stopLongHandled = false;
-
-static bool resetHoldActive = false;
-static bool resetDiscardShown = false;
-static unsigned long resetPressTime = 0;
-static bool resetLongHandled = false;
-
-struct HitRecord
-{
-  int targetId;
-  unsigned long splitTime;
-};
 static HitRecord recordedHits[MAX_RECORDED_HITS];
 static int recordedHitCount = 0;
 static bool acceptedHits[MAX_TARGETS] = {};
@@ -152,12 +134,7 @@ static void resetToStandby(bool keepDrill = false)
   penaltyCount = 0;
   automaticMissCount = 0;
   displayCycleIndex = 0;
-  startHoldActive = false;
-  startLongHandled = false;
-  stopHoldActive = false;
-  stopLongHandled = false;
-  resetHoldActive = false;
-  resetLongHandled = false;
+  gestures = RoundGestures{};
   currentRoundIsSoloTraining = false;
   confirmationFailed = false;
   randomDelayStartTime = 0;
@@ -170,12 +147,7 @@ static void resetToStandby(bool keepDrill = false)
   btnStop->wasReleased();
   btnReset->wasPressed();
   btnReset->wasReleased();
-  lastActivityTime = millis();
-  if (screensaverActive)
-  {
-    screensaverActive = false;
-    roundDisplay::exitScreensaver();
-  }
+  screensaver.wake(millis());
 
   if (!networkIsProvisioning())
   {
@@ -282,12 +254,7 @@ static void finishRound(unsigned long totalTimeMs, const char *reason, unsigned 
   }
 
   displayCycleIndex = 0;
-  startHoldActive = false;
-  startLongHandled = false;
-  stopHoldActive = false;
-  stopLongHandled = false;
-  resetHoldActive = false;
-  resetLongHandled = false;
+  gestures = RoundGestures{};
   ledRedSet(false);
   buzzerPlay(BuzzerPattern::DoubleShort, currentMillis);
 
@@ -389,12 +356,16 @@ static void processHits()
 
 static bool storeOfficialResult(const RoundResult& result)
 {
-  return networkSendResult(
-    result.rawTimeMs,
-    result.timeMs,
-    result.missCount,
-    result.penaltyCount,
-    currentContextId);
+  if (currentState != FINISHED || networkIsProvisioning())
+  {
+    return false;
+  }
+  if (!resultOutboxCommit(result, currentContextId, settings->targetCount, recordedHits, recordedHitCount))
+  {
+    Serial.println("[OUTBOX] Result not accepted; keep the pending result on the device");
+    return false;
+  }
+  return true;
 }
 
 static bool submitFinishedResult()
@@ -418,26 +389,14 @@ static bool submitFinishedResult()
 
 static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
 {
-  static unsigned long menuEntryTime = 0;
-  if (btnStop->isDown() && btnReset->isDown() && !btnStart->isDown())
+  const bool chord = btnStop->isDown() && btnReset->isDown() && !btnStart->isDown();
+  if (gestures.menuRequested(currentMillis, chord))
   {
-    if (menuEntryTime == 0)
-    {
-      menuEntryTime = currentMillis;
-    }
-    else if (currentMillis - menuEntryTime >= MENU_HOLD_MS)
-    {
-      menuEntryTime = 0;
-      currentState = MENU;
-      menuEnter(currentMillis);
-      inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
-    }
-    return;
+    currentState = MENU;
+    menuEnter(currentMillis);
+    inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
   }
-  else
-  {
-    menuEntryTime = 0;
-  }
+  if (chord) { return; }
 
   if (startPressed)
   {
@@ -516,7 +475,6 @@ void roundControllerInit(HwButtons& buttons, RoundSettings& initialSettings)
     pinMode(SENSOR_PINS[i], INPUT);
   }
 
-  lastActivityTime = millis();
   inputCooldownUntil = 0;
   lastRoundTimeMs = 0;
   lastRoundPenaltyCount = 0;
@@ -565,19 +523,14 @@ void roundControllerSetMatchInfo(const char *contextId, const char *stage)
     snprintf(currentContextId, sizeof(currentContextId), "%s", contextId);
     snprintf(currentStageName, sizeof(currentStageName), "%s", stage);
     matchSessionActive = true;
-    lastActivityTime = millis();
-    if (screensaverActive)
-    {
-      screensaverActive = false;
-      roundDisplay::exitScreensaver();
-    }
+    screensaver.wake(millis());
   }
   else
   {
     currentContextId[0] = '\0';
     currentStageName[0] = '\0';
   }
-  if (currentState == STANDBY && !screensaverActive && !networkIsProvisioning())
+  if (currentState == STANDBY && !screensaver.isActive() && !networkIsProvisioning())
   {
     renderStandbyScreen();
   }
@@ -599,7 +552,7 @@ void roundControllerTick(unsigned long currentMillis)
 
   if (currentState == MENU)
   {
-    lastActivityTime = currentMillis;
+    screensaver.noteActivity(currentMillis);
     if (!menuTick(currentMillis, *settings, roundControllerClearMatchSession))
     {
       resetToStandby(true);
@@ -634,11 +587,8 @@ void roundControllerTick(unsigned long currentMillis)
 
   if (hardwareInputReceived || remoteInputReceived)
   {
-    lastActivityTime = currentMillis;
-    if (screensaverActive)
+    if (screensaver.wake(currentMillis))
     {
-      screensaverActive = false;
-      roundDisplay::exitScreensaver();
       renderStandbyScreen();
       if (hardwareInputReceived)
       {
@@ -721,7 +671,7 @@ void roundControllerTick(unsigned long currentMillis)
   case STANDBY:
     if (networkIsProvisioning())
     {
-      lastActivityTime = currentMillis;
+      screensaver.noteActivity(currentMillis);
       break;
     }
     // Let the operator establish idle state before assigning a match context.
@@ -734,11 +684,10 @@ void roundControllerTick(unsigned long currentMillis)
       }
       sendRoundEvent("reset", -1, 0);
     }
-    if ((!isMatchRound() || (offlineBufferGetCount() == 0 && !offlineBufferHasStorageError())) &&
-        settings->screensaverTimeout > 0 && currentMillis - lastActivityTime >= (unsigned long)settings->screensaverTimeout * 60000UL)
+    if (screensaver.tick(currentMillis, settings->screensaverTimeout,
+          isMatchRound() && (offlineBufferGetCount() != 0 || offlineBufferHasStorageError()),
+          networkGetDeviceName().c_str(), networkIsServerConnected()))
     {
-      screensaverActive = true;
-      roundDisplay::tickScreensaver(currentMillis, networkGetDeviceName().c_str(), networkIsServerConnected());
       return;
     }
 
@@ -768,7 +717,7 @@ void roundControllerTick(unsigned long currentMillis)
 
   case DELAY:
   {
-    lastActivityTime = currentMillis;
+    screensaver.noteActivity(currentMillis);
     ledRedBlink(currentMillis);
 
     // Abort countdown on Stop button (Red) or Reset button (Black)
@@ -838,7 +787,7 @@ void roundControllerTick(unsigned long currentMillis)
   }
 
   case FALSE_START:
-    lastActivityTime = currentMillis;
+    screensaver.noteActivity(currentMillis);
     if (roundStateAdvanceFalseStart(currentState, falseStartStartedAt, currentMillis) == STANDBY)
     {
       resetToStandby(true);
@@ -847,7 +796,7 @@ void roundControllerTick(unsigned long currentMillis)
     break;
 
   case RUNNING:
-    lastActivityTime = currentMillis;
+    screensaver.noteActivity(currentMillis);
     processHits();
 
     if (sensorIsrTakeDroppedHitCount() > 0)
@@ -935,44 +884,31 @@ void roundControllerTick(unsigned long currentMillis)
 
 
   case FINISHED:
-    lastActivityTime = currentMillis;
-    if (resetPressed)
+  {
+    screensaver.noteActivity(currentMillis);
+    const bool review = roundModeAllowsResultReview(settings->mode);
+    const PressAction reset = gestures.reset.update(currentMillis, resetPressed, btnReset->isDown(),
+                                                    btnReset->wasReleased(), 1500, review);
+    if (reset == PressAction::WarnDiscard)
     {
-      resetHoldActive = true;
-      resetDiscardShown = false;
-      resetPressTime = currentMillis;
-      resetLongHandled = false;
+      roundDisplay::showDiscardWarning();
     }
-
-    if (resetHoldActive && btnReset->isDown() && !resetLongHandled)
+    if (reset == PressAction::Long)
     {
-      if (roundModeAllowsResultReview(settings->mode) && !resetDiscardShown && currentMillis - resetPressTime >= 500)
-      {
-        resetDiscardShown = true;
-        roundDisplay::showDiscardWarning();
-      }
-      if (currentMillis - resetPressTime >= 1500)
-      {
-        resetLongHandled = true;
-        resetHoldActive = false;
-        resetToStandby();
-        sendRoundEvent("reset", -1, 0);
-        buzzerPlay(BuzzerPattern::Confirm, currentMillis);
-        Serial.println("[BTN] Reset button held (Long Press) - Round Reset");
-        inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
-        return;
-      }
+      resetToStandby();
+      sendRoundEvent("reset", -1, 0);
+      buzzerPlay(BuzzerPattern::Confirm, currentMillis);
+      Serial.println("[BTN] Reset button held (Long Press) - Round Reset");
+      inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
+      return;
     }
-
-    if (btnReset->wasReleased() && !resetLongHandled && resetHoldActive)
+    if (reset == PressAction::CancelDiscard)
     {
-      resetHoldActive = false;
-      // Releasing after the discard warning cancels the gesture, never confirms.
-      if (roundModeAllowsResultReview(settings->mode) && currentMillis - resetPressTime >= 500)
-      {
-        updateFinishedDisplay();
-        return;
-      }
+      updateFinishedDisplay();
+      return;
+    }
+    if (reset == PressAction::Short)
+    {
       if (!submitFinishedResult())
       {
         inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
@@ -988,7 +924,7 @@ void roundControllerTick(unsigned long currentMillis)
       return;
     }
 
-    if (resetHoldActive)
+    if (gestures.reset.pending())
     {
       return;
     }
@@ -1000,97 +936,35 @@ void roundControllerTick(unsigned long currentMillis)
       return;
     }
 
-    if (startPressed)
+    if (startPressed && settings->mode == RoundMode::ReactionDrill)
     {
-      if (settings->mode == RoundMode::ReactionDrill)
-      {
-        // Discard the local reaction time before starting the next attempt.
-        resetToStandby(true);
-        handleStandbyInput(currentMillis, true);
-        return;
-      }
-      startHoldActive = true;
-      startPressTime = currentMillis;
-      startLongHandled = false;
+      resetToStandby(true);
+      handleStandbyInput(currentMillis, true);
+      return;
     }
-
-
-    if (startHoldActive && btnStart->isDown() && !startLongHandled)
+    const PressAction start = gestures.start.update(currentMillis, startPressed, btnStart->isDown(),
+                                                    btnStart->wasReleased(), 1000);
+    if (start == PressAction::Long || start == PressAction::Short)
     {
-      if (currentMillis - startPressTime >= 1000)
-      {
-        startLongHandled = true;
-        startHoldActive = false;
-        displayCycleIndex = 0;
-        buzzerPlay(BuzzerPattern::DoubleShort, currentMillis);
-        updateFinishedDisplay();
-        Serial.println("[BTN] Green button held (Long Press) - Reset view to overall end time");
-      }
-    }
-
-    if (btnStart->wasReleased() && !startLongHandled && startHoldActive)
-    {
-      startHoldActive = false;
-      int totalItems = recordedHitCount + 1;
-      displayCycleIndex = (displayCycleIndex + 1) % totalItems;
-      buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
+      displayCycleIndex = start == PressAction::Long ? 0 : (displayCycleIndex + 1) % (recordedHitCount + 1);
+      buzzerPlay(start == PressAction::Long ? BuzzerPattern::DoubleShort : BuzzerPattern::MenuClick, currentMillis);
       updateFinishedDisplay();
     }
 
-    if (stopPressed)
+    const PressAction stop = gestures.stop.update(currentMillis, stopPressed, btnStop->isDown(),
+                                                  btnStop->wasReleased(), 1000);
+    if (review && (stop == PressAction::Long || stop == PressAction::Short))
     {
-      stopHoldActive = true;
-      stopPressTime = currentMillis;
-      stopLongHandled = false;
-    }
-
-    if (stopHoldActive && btnStop->isDown() && !stopLongHandled)
-    {
-      if (currentMillis - stopPressTime >= 1000)
-      {
-        stopLongHandled = true;
-        stopHoldActive = false;
-        if (!roundModeAllowsResultReview(settings->mode))
-        {
-          return;
-        }
-        int minPenalty = automaticMissCount;
-        penaltyCount = minPenalty;
-        updateResultScore();
-        displayCycleIndex = 0;
-        buzzerPlay(BuzzerPattern::DoubleShort, currentMillis);
-        updateFinishedDisplay();
-        Serial.println("[BTN] Red button held (Long Press) - Reset penalties to min missed targets");
-      }
-    }
-
-    if (btnStop->wasReleased() && !stopLongHandled && stopHoldActive)
-    {
-      stopHoldActive = false;
-      if (!roundModeAllowsResultReview(settings->mode))
-      {
-        return;
-      }
-      int minPenalty = automaticMissCount;
-      penaltyCount++;
-      if (penaltyCount > 10)
-      {
-        penaltyCount = minPenalty;
-      }
-      if (penaltyCount < minPenalty)
-      {
-        penaltyCount = minPenalty;
-      }
+      penaltyCount = stop == PressAction::Long || penaltyCount >= 10 || penaltyCount < automaticMissCount
+        ? automaticMissCount : penaltyCount + 1;
       updateResultScore();
       displayCycleIndex = 0;
-
-      buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
+      buzzerPlay(stop == PressAction::Long ? BuzzerPattern::DoubleShort : BuzzerPattern::MenuClick, currentMillis);
       updateFinishedDisplay();
     }
-
-
     // Keep pending results visible until physical confirmation or discard.
     break;
+  }
 
   case MENU:
     break;
@@ -1114,12 +988,7 @@ bool roundControllerSetRoundMode(int mode)
     return false;
   }
   settings->mode = static_cast<RoundMode>(mode);
-  lastActivityTime = millis();
-  if (screensaverActive)
-  {
-    screensaverActive = false;
-    roundDisplay::exitScreensaver();
-  }
+  screensaver.wake(millis());
   if (!networkIsProvisioning())
   {
     renderStandbyScreen();
@@ -1179,7 +1048,7 @@ bool roundControllerSetPreparationDelay(int seconds)
     return false;
   }
   storageSavePreparationDelay(seconds);
-  if (currentState == STANDBY && !screensaverActive && !networkIsProvisioning())
+  if (currentState == STANDBY && !screensaver.isActive() && !networkIsProvisioning())
   {
     renderStandbyScreen();
   }

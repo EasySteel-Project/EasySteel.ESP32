@@ -47,7 +47,7 @@ void tcpClientTick(unsigned long, bool blocked, const String&, uint16_t, const S
   tcpBlocked = blocked;
 }
 void tcpClientSendEvent(const String&, const String&, bool, const char*, int, unsigned long) {}
-bool tcpClientSendResult(bool, unsigned long, unsigned long, int, int, const char*) { return false; }
+
 
 void setUp()
 {

@@ -34,14 +34,6 @@ void networkStartWPS();
 /// Send a best-effort JSON event to the connected server.
 void networkSendEvent(const char *event, int target, unsigned long timeMs);
 
-/// Commit a physically confirmed result. False leaves it pending on the device.
-bool networkSendResult(
-  unsigned long rawTimeMs,
-  unsigned long timeMs,
-  int missCount,
-  int penaltyCount,
-  const char *contextId);
-
 /// Get the device name (e.g. "Bahn 1"). Falls back to MAC-based ID.
 const String &networkGetDeviceName();
 

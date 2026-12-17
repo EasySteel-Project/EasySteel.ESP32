@@ -200,10 +200,6 @@ void networkSendEvent(const char* event, int target, unsigned long time)
 {
   tcpClientSendEvent(deviceId, deviceName, false, event, target, time);
 }
-bool networkSendResult(unsigned long raw, unsigned long time, int misses, int penalties, const char* context)
-{
-  return tcpClientSendResult(false, raw, time, misses, penalties, context);
-}
 void networkTick(unsigned long now)
 {
   tcpClientTick(now, false, serverIp, serverPort, deviceId, deviceName);

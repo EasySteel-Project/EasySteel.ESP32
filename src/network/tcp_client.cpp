@@ -8,7 +8,6 @@
 #include "tcp_connect_attempt.h"
 #include "round_controller.h"
 #include <WiFi.h>
-#include <esp_system.h>
 #ifdef EASYSTEEL_SIMULATOR
 #include "host_socket.h"
 #else
@@ -86,15 +85,6 @@ static bool statusDirty = true;
 static bool lastStatusIdle = false;
 static unsigned long lastStatusMs = 0;
 static char acceptedContextRequestId[TCP_RUN_ID_BYTES] = {};
-
-static void createRunId(char *runId, size_t capacity)
-{
-  snprintf(runId, capacity, "%08lx%08lx%08lx%08lx",
-    static_cast<unsigned long>(esp_random()),
-    static_cast<unsigned long>(esp_random()),
-    static_cast<unsigned long>(esp_random()),
-    static_cast<unsigned long>(esp_random()));
-}
 
 static void resetPendingTransmission()
 {
@@ -329,44 +319,6 @@ void tcpClientSendEvent(
   {
     Serial.println("[TCP] Live event dropped because the outgoing queue is full");
   }
-}
-
-bool tcpClientSendResult(
-  bool provisioning,
-  unsigned long rawTimeMs,
-  unsigned long timeMs,
-  int missCount,
-  int penaltyCount,
-  const char *contextId)
-{
-  if (provisioning || roundControllerGetState() != FINISHED)
-  {
-    return false;
-  }
-
-  int targets[TCP_MAX_RESULT_HITS] = {};
-  unsigned long times[TCP_MAX_RESULT_HITS] = {};
-  const int hitCount = roundControllerGetRecordedHits(targets, times, TCP_MAX_RESULT_HITS);
-  ResultHit hits[TCP_MAX_RESULT_HITS] = {};
-  for (int index = 0; index < hitCount; index++)
-  {
-    hits[index] = {targets[index], times[index]};
-  }
-  char runId[TCP_RUN_ID_BYTES] = {};
-  createRunId(runId, sizeof(runId));
-  if (!offlineBufferPush(
-        runId,
-        contextId,
-        rawTimeMs,
-        timeMs,
-        missCount,
-        penaltyCount,
-        roundControllerGetTargetCount(), hits, hitCount))
-  {
-    Serial.println("[OUTBOX] Result not accepted; keep the pending result on the device");
-    return false;
-  }
-  return true;
 }
 
 void tcpClientTick(

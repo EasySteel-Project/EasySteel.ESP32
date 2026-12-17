@@ -1,6 +1,10 @@
 #include "domain_limits.h"
 #include <unity.h>
 #include "round_controller.h"
+#include "round_gestures.h"
+#include "result_outbox.h"
+#include <climits>
+#include <cstring>
 #include "round_result.h"
 #include "storage.h"
 #include "button.h"
@@ -91,6 +95,47 @@ static void hit(int target, unsigned long time)
   onSensorHitIdx(target);
 }
 
+void test_review_gestures_cross_clock_rollover_without_double_confirmation()
+{
+  RoundPress reset;
+  const unsigned long start = ULONG_MAX - 100;
+  TEST_ASSERT_EQUAL(PressAction::None, reset.update(start, true, true, false, 1500, true));
+  TEST_ASSERT_EQUAL(PressAction::WarnDiscard, reset.update(start + 500, false, true, false, 1500, true));
+  TEST_ASSERT_EQUAL(PressAction::None, reset.update(start + 501, false, true, false, 1500, true));
+  TEST_ASSERT_EQUAL(PressAction::CancelDiscard, reset.update(start + 1499, false, false, true, 1500, true));
+  TEST_ASSERT_FALSE(reset.pending());
+  reset.update(2000, true, true, false, 1500, true);
+  TEST_ASSERT_EQUAL(PressAction::Long, reset.update(3500, false, true, false, 1500, true));
+  TEST_ASSERT_EQUAL(PressAction::None, reset.update(3550, false, false, true, 1500, true));
+}
+
+void test_standby_screensaver_respects_pending_delivery_and_consumes_wake_press()
+{
+  roundControllerSetScreensaverTimeout(1);
+  testOutboxCount = 1;
+  tick(g_mockMillis + 60000);
+  TEST_ASSERT_EQUAL(0, testScreensaverTickCount);
+  testOutboxCount = 0;
+  tick(g_mockMillis + 1);
+  TEST_ASSERT_EQUAL(1, testScreensaverTickCount);
+  click(startButton);
+  TEST_ASSERT_EQUAL(1, testScreensaverExitCount);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  tick(g_mockMillis + 400);
+  click(startButton);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+}
+
+void test_outbox_rejects_invalid_hit_bounds_before_persistence()
+{
+  const RoundResult result = {1000, 1000, 0, 0};
+  const HitRecord hitRecord = {0, 1000};
+  TEST_ASSERT_FALSE(resultOutboxCommit(result, "test", 1, nullptr, 1));
+  TEST_ASSERT_FALSE(resultOutboxCommit(result, "test", 1, &hitRecord, MAX_RECORDED_HITS + 1));
+  TEST_ASSERT_FALSE(resultOutboxCommit(result, "test", 1, &hitRecord, -1));
+  TEST_ASSERT_EQUAL(0, testCommitAttemptCount);
+}
+
 void test_standby_renders_pending_outbox_and_blocking_alerts()
 {
   TEST_ASSERT_GREATER_THAN(0, testStandbyRenderCount);
@@ -166,8 +211,11 @@ void test_finished_redraw_keeps_official_result_pending()
   TEST_ASSERT_EQUAL(1, testCommitAttemptCount);
 }
 
+extern BufferedRunData testCommittedRun;
+
 void test_competition_freezes_first_stop_and_excludes_later_hits()
 {
+  roundControllerSetMatchInfo("series-1", "Roundabout");
   unsigned long began = startRun();
   hit(1, began + 500);
   hit(0, began + 1000);
@@ -182,7 +230,16 @@ void test_competition_freezes_first_stop_and_excludes_later_hits()
   TEST_ASSERT_FALSE(mask[2]);
   int targets[MAX_RECORDED_HITS]; unsigned long splits[MAX_RECORDED_HITS];
   TEST_ASSERT_EQUAL(2, roundControllerGetRecordedHits(targets, splits, MAX_RECORDED_HITS));
+  TEST_ASSERT_EQUAL(0, testCommitAttemptCount);
   click(resetButton);
+  TEST_ASSERT_EQUAL(32, std::strlen(testCommittedRun.runId));
+  TEST_ASSERT_EQUAL_STRING("series-1", testCommittedRun.contextId);
+  TEST_ASSERT_EQUAL(5, testCommittedRun.targetCount);
+  TEST_ASSERT_EQUAL(2, testCommittedRun.hitCount);
+  TEST_ASSERT_EQUAL(1, testCommittedRun.hits[0].target);
+  TEST_ASSERT_EQUAL(500, testCommittedRun.hits[0].timeMs);
+  TEST_ASSERT_EQUAL(0, testCommittedRun.hits[1].target);
+  TEST_ASSERT_EQUAL(1000, testCommittedRun.hits[1].timeMs);
   TEST_ASSERT_EQUAL(1, testCommitCount);
   TEST_ASSERT_EQUAL(1000, testRawTime);
   TEST_ASSERT_EQUAL(3, testMissCount);
@@ -699,6 +756,9 @@ void test_prep_delay_shows_standby_badge_and_clicks_every_200ms()
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_review_gestures_cross_clock_rollover_without_double_confirmation);
+  RUN_TEST(test_standby_screensaver_respects_pending_delivery_and_consumes_wake_press);
+  RUN_TEST(test_outbox_rejects_invalid_hit_bounds_before_persistence);
   RUN_TEST(test_standby_renders_pending_outbox_and_blocking_alerts);
   RUN_TEST(test_finished_redraw_keeps_official_result_pending);
   RUN_TEST(test_start_does_not_overwrite_preparation_with_due_standby_refresh);

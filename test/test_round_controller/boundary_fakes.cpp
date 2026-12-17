@@ -3,6 +3,7 @@
 #include <cstring>
 #include "network.h"
 #include "offline_buffer.h"
+#include "result_outbox.cpp"
 #include "mock_globals.cpp"
 bool displayInit() { return true; }
 void displayUpdate(const char *line1, const char *line2) {}
@@ -77,8 +78,18 @@ void networkSendEvent(const char* event, int, unsigned long) {
   if (strcmp(event, "start") == 0 || strcmp(event, "start_pressed") == 0 || strcmp(event, "hit") == 0) { testRoundEventCount++; }
   if (strcmp(event, "reset") == 0) { testResetEventCount++; }
 }
-bool networkSendResult(unsigned long raw, unsigned long time, int misses, int penalties, const char*)
+BufferedRunData testCommittedRun = {};
+bool offlineBufferPush(const char* id, const char* context, unsigned long raw, unsigned long time,
+                       int misses, int penalties, int targets, const ResultHit* hits, int count)
 {
+  snprintf(testCommittedRun.runId, sizeof(testCommittedRun.runId), "%s", id);
+  snprintf(testCommittedRun.contextId, sizeof(testCommittedRun.contextId), "%s", context);
+  testCommittedRun.targetCount = targets;
+  testCommittedRun.hitCount = count;
+  for (int i = 0; i < count; ++i)
+  {
+    testCommittedRun.hits[i] = hits[i];
+  }
   testCommitAttemptCount++;
   if (!testCommitAllowed || !testBufferCanAccept) { return false; }
   testCommitCount++; testRawTime = raw; testFinalTime = time; testMissCount = misses; testPenaltyCount = penalties;
