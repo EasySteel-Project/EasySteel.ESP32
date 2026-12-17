@@ -751,7 +751,8 @@ void roundControllerTick(unsigned long currentMillis)
       {
         matchSessionActive = false;
       }
-      if (currentServerState != lastServerState || currentMillis - lastStandbyRefreshMs >= 2000)
+      if (currentState == STANDBY &&
+          (currentServerState != lastServerState || currentMillis - lastStandbyRefreshMs >= 2000))
       {
         lastServerState = currentServerState;
         lastStandbyRefreshMs = currentMillis;

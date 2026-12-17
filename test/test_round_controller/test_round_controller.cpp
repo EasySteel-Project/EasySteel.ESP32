@@ -641,6 +641,19 @@ void test_ap_provisioning_from_menu_does_not_render_standby_or_screensaver()
   TEST_ASSERT_EQUAL(0, testScreensaverTickCount);
 }
 
+void test_start_does_not_overwrite_preparation_with_due_standby_refresh()
+{
+  TEST_ASSERT_TRUE(roundControllerSetPreparationDelay(1));
+  tick(g_mockMillis);
+  g_mockMillis += 2000;
+  testStandbyRenderCount = 0;
+
+  click(startButton);
+
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, testStandbyRenderCount);
+}
+
 void test_prep_delay_shows_standby_badge_and_clicks_every_200ms()
 {
   TEST_ASSERT_EQUAL(0, testStandbyPrepDelaySec);
@@ -687,6 +700,7 @@ int main()
   UNITY_BEGIN();
   RUN_TEST(test_standby_renders_pending_outbox_and_blocking_alerts);
   RUN_TEST(test_finished_redraw_keeps_official_result_pending);
+  RUN_TEST(test_start_does_not_overwrite_preparation_with_due_standby_refresh);
   RUN_TEST(test_prep_delay_shows_standby_badge_and_clicks_every_200ms);
   RUN_TEST(test_sensor_test_and_menu_exit_do_not_trigger_auto_standby);
   RUN_TEST(test_ap_provisioning_from_menu_does_not_render_standby_or_screensaver);
