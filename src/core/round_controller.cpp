@@ -1,12 +1,11 @@
 #include "round_controller.h"
 #include "buzzer.h"
 #include "button.h"
-#include "display.h"
+#include "round_display.h"
 #include "leds.h"
 #include "menu.h"
 #include "network.h"
 #include "storage.h"
-#include "ui_strings.h"
 #include "sensor_isr.h"
 #include "round_result.h"
 #include "scoring_rules.h"
@@ -111,28 +110,16 @@ void roundControllerClearMatchSession()
 static void renderStandbyScreen()
 {
   const bool matchActive = isMatchRound();
+  const roundDisplay::OutboxStatus outbox{
+    matchActive ? offlineBufferGetCount() : 0,
+    OFFLINE_BUFFER_CAPACITY
+  };
   if (matchActive && !offlineBufferCanAccept())
   {
-    char pending[24];
-    snprintf(pending, sizeof(pending), STR_OUTBOX_PENDING_FORMAT,
-      static_cast<unsigned int>(offlineBufferGetCount()),
-      static_cast<unsigned int>(OFFLINE_BUFFER_CAPACITY));
-    const bool failed = offlineBufferHasStorageError();
-    displayUpdateConfirmation(
-      failed ? STR_OUTBOX_STORAGE_ERROR : STR_OUTBOX_FULL,
-      failed ? STR_OUTBOX_SERVICE : pending,
-      STR_OUTBOX_BLOCKED,
-      failed ? STR_OUTBOX_SERVICE : STR_OUTBOX_CONNECT);
+    roundDisplay::showBlockedStandby(outbox, offlineBufferHasStorageError());
     return;
   }
-  char pending[24] = {};
-  if (matchActive && offlineBufferGetCount() > 0)
-  {
-    snprintf(pending, sizeof(pending), STR_OUTBOX_PENDING_FORMAT,
-      static_cast<unsigned int>(offlineBufferGetCount()),
-      static_cast<unsigned int>(OFFLINE_BUFFER_CAPACITY));
-  }
-  displayUpdateStandby(
+  roundDisplay::showStandby({
     networkGetDeviceName().c_str(),
     currentStageName,
     lastRoundTimeMs,
@@ -140,9 +127,8 @@ static void renderStandbyScreen()
     networkIsServerConnected(),
     menuGetTargetCount(),
     menuGetRoundMode(),
-    pending[0] ? pending : nullptr,
     menuGetPreparationDelay()
-  );
+  }, outbox);
 }
 
 
@@ -185,7 +171,7 @@ static void resetToStandby(bool keepDrill = false)
   if (screensaverActive)
   {
     screensaverActive = false;
-    displayExitScreensaver();
+    roundDisplay::exitScreensaver();
   }
 
   if (!networkIsProvisioning())
@@ -214,69 +200,28 @@ static bool isStopPlateHitLast()
   return recordedHits[recordedHitCount - 1].targetId == 0;
 }
 
-static void renderConfirmationFailure()
-{
-  char timeStr[24];
-  snprintf(timeStr, sizeof(timeStr), STR_TIME_FORMAT, endTime / 1000, endTime % 1000);
-  displayUpdateConfirmation(
-    offlineBufferHasStorageError() ? STR_OUTBOX_STORAGE_ERROR : STR_OUTBOX_FULL,
-    STR_OUTBOX_KEEP_RESULT,
-    timeStr,
-    STR_OUTBOX_KEEP_POWER);
-}
-
 static void updateFinishedDisplay()
 {
   if (confirmationFailed)
   {
-    renderConfirmationFailure();
-    return;
+    roundDisplay::showConfirmationFailure(endTime, offlineBufferHasStorageError());
   }
-  int roundMode = menuGetRoundMode();
-  int targetCount = menuGetTargetCount();
-  bool hitMask[MAX_TARGETS] = {false};
-  for (int i = 0; i < MAX_TARGETS; i++)
+  else if (menuGetRoundMode() == 2)
   {
-    hitMask[i] = acceptedHits[i];
+    int target = recordedHitCount > 0 ? recordedHits[0].targetId : -1;
+    roundDisplay::showReaction(endTime, target);
   }
-
-  char timeStr[16];
-  unsigned long secs = endTime / 1000;
-  unsigned long ms = endTime % 1000;
-  snprintf(timeStr, sizeof(timeStr), STR_TIME_VALUE_FORMAT, secs, ms);
-
-  if (roundMode == 2)
+  else if (displayCycleIndex == 0)
   {
-    // Reaction Drill Mode result
-    int hitTgt = (recordedHitCount > 0) ? recordedHits[0].targetId : -1;
-    displayUpdateReaction(timeStr, hitTgt);
-    return;
-  }
-
-  if (displayCycleIndex == 0)
-  {
-    // Overall result
-    displayUpdateFinished(timeStr, penaltyCount, hitMask, targetCount, STR_FOOTER_FINISHED);
+    roundDisplay::showFinished(endTime, penaltyCount, acceptedHits, menuGetTargetCount());
   }
   else if (displayCycleIndex <= recordedHitCount)
   {
-    // Recorded hit (chronological order)
-    HitRecord hr = recordedHits[displayCycleIndex - 1];
-    char splitStr[16];
-    unsigned long sSecs = hr.splitTime / 1000;
-    unsigned long sMs = hr.splitTime % 1000;
-    snprintf(splitStr, sizeof(splitStr), STR_TIME_VALUE_FORMAT, sSecs, sMs);
-
-    char deltaStr[16] = "";
-    unsigned long prevTime = (displayCycleIndex == 1) ? 0 : recordedHits[displayCycleIndex - 2].splitTime;
-    unsigned long delta = hr.splitTime - prevTime;
-    snprintf(deltaStr, sizeof(deltaStr), STR_TIME_VALUE_FORMAT, delta / 1000, delta % 1000);
-
-    displayUpdateSplitDetail(displayCycleIndex, recordedHitCount, hr.targetId, splitStr, deltaStr, penaltyCount);
+    const HitRecord& hit = recordedHits[displayCycleIndex - 1];
+    unsigned long previousSplit = displayCycleIndex == 1 ? 0 : recordedHits[displayCycleIndex - 2].splitTime;
+    roundDisplay::showSplit(displayCycleIndex, recordedHitCount, hit.targetId, hit.splitTime, previousSplit, penaltyCount);
   }
 }
-
-
 
 static int calculateMissedTargets()
 {
@@ -389,7 +334,7 @@ static void startRound(unsigned long currentMillis)
   sensorIsrEnable(true);
   buzzerPlay(BuzzerPattern::Start, currentMillis);
   lastRunningDispUpdate = currentMillis;
-  displayUpdateBigTime(STR_GO, STR_INITIAL_TIME_VALUE, STR_UNIT_SECONDS);
+  roundDisplay::showGo();
   sendRoundEvent("start", -1, 0);
   Serial.println("[ROUND] Round started!");
 }
@@ -469,7 +414,7 @@ static bool submitFinishedResult()
   if (!roundResultConfirm(storeOfficialResult))
   {
     confirmationFailed = true;
-    renderConfirmationFailure();
+    updateFinishedDisplay();
     return false;
   }
   return true;
@@ -542,14 +487,8 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
     {
       lastPrepClickTime = currentMillis;
       buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
-      char prepStr[24];
-      snprintf(prepStr, sizeof(prepStr), STR_PREP_COUNTDOWN_FORMAT, menuGetPreparationDelay());
-      displayUpdate(STR_PREPARE, prepStr);
     }
-    else
-    {
-      displayUpdate(STR_PREPARE, STR_WAIT_FOR_BEEP);
-    }
+    roundDisplay::showPreparation(menuGetPreparationDelay());
   }
 }
 
@@ -635,7 +574,7 @@ void roundControllerSetMatchInfo(const char *contextId, const char *stage)
     if (screensaverActive)
     {
       screensaverActive = false;
-      displayExitScreensaver();
+      roundDisplay::exitScreensaver();
     }
   }
   else
@@ -704,7 +643,7 @@ void roundControllerTick(unsigned long currentMillis)
     if (screensaverActive)
     {
       screensaverActive = false;
-      displayExitScreensaver();
+      roundDisplay::exitScreensaver();
       renderStandbyScreen();
       if (hardwareInputReceived)
       {
@@ -804,7 +743,7 @@ void roundControllerTick(unsigned long currentMillis)
         menuGetScreensaverTimeout() > 0 && currentMillis - lastActivityTime >= (unsigned long)menuGetScreensaverTimeout() * 60000UL)
     {
       screensaverActive = true;
-      displayScreensaverTick(currentMillis, networkGetDeviceName().c_str(), networkIsServerConnected());
+      roundDisplay::tickScreensaver(currentMillis, networkGetDeviceName().c_str(), networkIsServerConnected());
       return;
     }
 
@@ -868,9 +807,7 @@ void roundControllerTick(unsigned long currentMillis)
       {
         lastPrepDispUpdate = currentMillis;
         uint32_t prepSecsLeft = (prepRemainingMs + 999) / 1000;
-        char prepStr[24];
-        snprintf(prepStr, sizeof(prepStr), STR_PREP_COUNTDOWN_FORMAT, static_cast<int>(prepSecsLeft));
-        displayUpdate(STR_PREPARE, prepStr);
+        roundDisplay::showPreparation(static_cast<int>(prepSecsLeft));
       }
     }
     else
@@ -879,7 +816,7 @@ void roundControllerTick(unsigned long currentMillis)
       {
         sensorIsrReset();
         randomDelayStartTime = 0;
-        displayUpdate(STR_PREPARE, STR_WAIT_FOR_BEEP);
+        roundDisplay::showPreparation(0);
       }
 
       // False start detection: early sensor hit before beep
@@ -889,7 +826,7 @@ void roundControllerTick(unsigned long currentMillis)
       {
         sensorIsrDisable();
         buzzerPlay(BuzzerPattern::DoubleShort, currentMillis);
-        displayUpdate(STR_FALSE_START, STR_FALSE_START_HINT);
+        roundDisplay::showFalseStart();
         Serial.println("[ROUND] False start detected!");
         falseStartStartedAt = currentMillis;
         currentState = roundStateOnFalseStart(currentState);
@@ -1007,17 +944,7 @@ void roundControllerTick(unsigned long currentMillis)
         }
       }
 
-      unsigned long secs = dispTimeMs / 1000;
-      unsigned long ms = (dispTimeMs % 1000) / 100;
-      char runningTimeStr[16];
-      snprintf(runningTimeStr, sizeof(runningTimeStr), STR_RUNNING_TIME_VALUE_FORMAT, secs, ms);
-
-      bool hitMask[MAX_TARGETS] = {false};
-      for (int i = 0; i < MAX_TARGETS; i++)
-      {
-        hitMask[i] = acceptedHits[i];
-      }
-      displayUpdateRunning(runningTimeStr, progress, hitMask, menuGetTargetCount());
+      roundDisplay::showRunning(dispTimeMs, progress, acceptedHits, menuGetTargetCount());
     }
     break;
 
@@ -1037,7 +964,7 @@ void roundControllerTick(unsigned long currentMillis)
       if (menuGetRoundMode() != 2 && !resetDiscardShown && currentMillis - resetPressTime >= 500)
       {
         resetDiscardShown = true;
-        displayUpdateConfirmation(STR_DISCARD_TITLE, STR_DISCARD_HOLD, STR_DISCARD_CANCEL, "");
+        roundDisplay::showDiscardWarning();
       }
       if (currentMillis - resetPressTime >= 1500)
       {
@@ -1211,7 +1138,7 @@ bool roundControllerSetRoundMode(int mode)
   if (screensaverActive)
   {
     screensaverActive = false;
-    displayExitScreensaver();
+    roundDisplay::exitScreensaver();
   }
   if (!networkIsProvisioning())
   {

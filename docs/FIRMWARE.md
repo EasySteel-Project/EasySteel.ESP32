@@ -28,7 +28,8 @@ The hardware remains fully operational without Wi-Fi and without a desktop appli
 
 | Module | Responsibility |
 |---|---|
-| [`round_controller`](../src/core/round_controller.cpp) | Round lifecycle, physical user inputs, hit processing, and result scoring |
+| [`round_controller`](../src/core/round_controller.cpp) | Round lifecycle, physical user inputs, hit processing, result scoring, and display scheduling |
+| [`round_display`](../src/core/round_display.cpp) | Round screen formatting, localized text, and display driver calls |
 | [`round_state`](../src/core/round_state.cpp) | Pure, natively testable state transitions including false-start handling |
 | [`scoring_rules`](../src/core/scoring_rules.cpp) | Target selection and calculation of missing intermediate plates |
 | [`round_result`](../src/core/round_result.cpp) | Strictly single-consumption confirmed or discarded round results |
@@ -60,6 +61,7 @@ stateDiagram-v2
 ### STANDBY
 
 - Displays device / stage name, active round mode, ready status, and last round / reaction time. Network and IP diagnostics are available via the menu (**Menu → Network** / **Menu → Info**).
+- The controller selects when to redraw and passes the current values to the renderer. The renderer formats text in fixed-size buffers. Physical confirmation, discard, and result submission stay in the controller.
 - Start initiates a random countdown delay between 1.0 and 4.0 seconds.
 - A paired Solo Training phone may select the round mode or request Start. Start from `FINISHED` discards the pending official result and immediately begins the next local training run.
 - Holding Stop and Reset together for 1.5 seconds opens the configuration menu (Target count, Round mode, Preparation delay, Screensaver timeout, Language).

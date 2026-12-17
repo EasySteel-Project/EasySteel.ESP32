@@ -5,16 +5,22 @@
 #include "menu.h"
 #include "button.h"
 #include "remote_control.h"
+#include "offline_buffer.h"
 #include "Preferences.h"
 
 extern void onSensorHitIdx(int);
 extern bool testServerConnected, testCommitAllowed, testBufferCanAccept, testProvisioning;
 extern int testCommitCount, testMissCount, testPenaltyCount;
+extern int testCommitAttemptCount;
 extern int testResetEventCount, testRoundEventCount;
 extern int testStandbyRenderCount, testStandbyPrepDelaySec, testScreensaverTickCount, testScreensaverExitCount;
 extern int testBuzzerHighCount;
 extern unsigned long testRawTime, testFinalTime;
-extern char testConfirmationTitle[64];
+extern size_t testOutboxCount;
+extern char testStandbyOutboxStatus[24], testFinishedTime[16], testSplitTime[16], testSplitDelta[16];
+extern int testSplitIndex, testSplitTarget;
+extern bool testFinishedHitMask[MAX_TARGETS];
+extern char testConfirmationTitle[64], testConfirmationLine1[64], testConfirmationLine2[64], testConfirmationFooter[64];
 static Button startButton(14), stopButton(12), resetButton(13);
 static HwButtons buttons{startButton, stopButton, resetButton};
 
@@ -51,6 +57,8 @@ void setUp()
   testBufferCanAccept = true;
   testProvisioning = false;
   testCommitCount = 0;
+  testCommitAttemptCount = 0;
+  testOutboxCount = 0;
   testResetEventCount = 0;
   testRoundEventCount = 0;
   testStandbyRenderCount = 0;
@@ -59,6 +67,8 @@ void setUp()
   testScreensaverExitCount = 0;
   testBuzzerHighCount = 0;
   testConfirmationTitle[0] = '\0';
+  testFinishedTime[0] = '\0';
+  testSplitIndex = 0;
   remoteControlInit();
   roundControllerInit(buttons);
 }
@@ -78,6 +88,81 @@ static void hit(int target, unsigned long time)
 {
   g_mockMillis = time;
   onSensorHitIdx(target);
+}
+
+void test_standby_renders_pending_outbox_and_blocking_alerts()
+{
+  TEST_ASSERT_GREATER_THAN(0, testStandbyRenderCount);
+  TEST_ASSERT_EQUAL_STRING("", testStandbyOutboxStatus);
+
+  testOutboxCount = 2;
+  roundControllerSetMatchInfo("alice", "Roundabout");
+  char pending[24];
+  snprintf(pending, sizeof(pending), i18n().outboxPendingFormat, 2U,
+    static_cast<unsigned int>(OFFLINE_BUFFER_CAPACITY));
+  TEST_ASSERT_EQUAL_STRING(pending, testStandbyOutboxStatus);
+
+  testBufferCanAccept = false;
+  testOutboxCount = OFFLINE_BUFFER_CAPACITY;
+  click(startButton);
+  snprintf(pending, sizeof(pending), i18n().outboxPendingFormat,
+    static_cast<unsigned int>(OFFLINE_BUFFER_CAPACITY), static_cast<unsigned int>(OFFLINE_BUFFER_CAPACITY));
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxFull, testConfirmationTitle);
+  TEST_ASSERT_EQUAL_STRING(pending, testConfirmationLine1);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxBlocked, testConfirmationLine2);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxConnect, testConfirmationFooter);
+
+  testCommitAllowed = false;
+  click(startButton);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxStorageError, testConfirmationTitle);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxService, testConfirmationLine1);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxService, testConfirmationFooter);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, testRoundEventCount);
+  TEST_ASSERT_EQUAL(0, testCommitAttemptCount);
+}
+
+void test_finished_redraw_keeps_official_result_pending()
+{
+  unsigned long began = startRun();
+  hit(1, began + 300);
+  hit(0, began + 800);
+  tick(began + 800);
+  char expected[24];
+  snprintf(expected, sizeof(expected), i18n().timeValueFormat, 9UL, 800UL);
+  TEST_ASSERT_EQUAL_STRING(expected, testFinishedTime);
+  TEST_ASSERT_TRUE(testFinishedHitMask[0]);
+  TEST_ASSERT_TRUE(testFinishedHitMask[1]);
+  TEST_ASSERT_FALSE(testFinishedHitMask[2]);
+
+  click(startButton);
+  TEST_ASSERT_EQUAL(1, testSplitIndex);
+  TEST_ASSERT_EQUAL(1, testSplitTarget);
+  click(startButton);
+  TEST_ASSERT_EQUAL(2, testSplitIndex);
+  TEST_ASSERT_EQUAL(0, testSplitTarget);
+  snprintf(expected, sizeof(expected), i18n().timeValueFormat, 0UL, 800UL);
+  TEST_ASSERT_EQUAL_STRING(expected, testSplitTime);
+  snprintf(expected, sizeof(expected), i18n().timeValueFormat, 0UL, 500UL);
+  TEST_ASSERT_EQUAL_STRING(expected, testSplitDelta);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_TRUE(roundResultIsPending());
+  TEST_ASSERT_EQUAL(0, testCommitAttemptCount);
+
+  testBufferCanAccept = false;
+  click(resetButton);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxFull, testConfirmationTitle);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxKeepResult, testConfirmationLine1);
+  snprintf(expected, sizeof(expected), i18n().timeFormat, 9UL, 800UL);
+  TEST_ASSERT_EQUAL_STRING(expected, testConfirmationLine2);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxKeepPower, testConfirmationFooter);
+  tick(g_mockMillis + 400);
+  testConfirmationTitle[0] = '\0';
+  click(startButton);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxFull, testConfirmationTitle);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_TRUE(roundResultIsPending());
+  TEST_ASSERT_EQUAL(1, testCommitAttemptCount);
 }
 
 void test_competition_freezes_first_stop_and_excludes_later_hits()
@@ -228,6 +313,9 @@ void test_unconfirmed_result_survives_inactivity_and_failed_commit()
   TEST_ASSERT_EQUAL(0, testCommitCount);
   testCommitAllowed = false;
   click(resetButton);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxStorageError, testConfirmationTitle);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxKeepResult, testConfirmationLine1);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxKeepPower, testConfirmationFooter);
   TEST_ASSERT_TRUE(roundResultIsPending());
   testCommitAllowed = true;
   tick(g_mockMillis + 400);
@@ -556,6 +644,8 @@ void test_prep_delay_shows_standby_badge_and_clicks_every_200ms()
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_standby_renders_pending_outbox_and_blocking_alerts);
+  RUN_TEST(test_finished_redraw_keeps_official_result_pending);
   RUN_TEST(test_prep_delay_shows_standby_badge_and_clicks_every_200ms);
   RUN_TEST(test_sensor_test_and_menu_exit_do_not_trigger_auto_standby);
   RUN_TEST(test_ap_provisioning_from_menu_does_not_render_standby_or_screensaver);
