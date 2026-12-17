@@ -317,10 +317,15 @@ void test_unconfirmed_result_survives_inactivity_and_failed_commit()
   TEST_ASSERT_EQUAL_STRING(i18n().outboxKeepResult, testConfirmationLine1);
   TEST_ASSERT_EQUAL_STRING(i18n().outboxKeepPower, testConfirmationFooter);
   TEST_ASSERT_TRUE(roundResultIsPending());
+  TEST_ASSERT_EQUAL(1, testCommitAttemptCount);
+  TEST_ASSERT_EQUAL(0, testCommitCount);
   testCommitAllowed = true;
   tick(g_mockMillis + 400);
   click(resetButton);
+  TEST_ASSERT_EQUAL(2, testCommitAttemptCount);
   TEST_ASSERT_EQUAL(1, testCommitCount);
+  TEST_ASSERT_EQUAL(1000, testRawTime);
+  TEST_ASSERT_EQUAL(13000, testFinalTime);
   TEST_ASSERT_FALSE(roundResultIsPending());
 }
 
@@ -356,6 +361,42 @@ void test_training_penalty_correction_preserves_id_and_updates_score()
   startRun();
   TEST_ASSERT_TRUE(roundControllerGetLatestTrainingResult(corrected));
   TEST_ASSERT_EQUAL(16000, corrected.timeMs);
+}
+
+void test_reaction_drill_preserves_phone_training_result_and_match_context()
+{
+  testServerConnected = false;
+  TEST_ASSERT_TRUE(remoteControlBeginPairing(g_mockMillis));
+  char token[REMOTE_SESSION_TOKEN_LENGTH + 1];
+  TEST_ASSERT_EQUAL(RemotePairResult::Success,
+    remoteControlPair(remoteControlGetPairingPin(), g_mockMillis, token, sizeof(token)));
+  unsigned long began = startRun();
+  hit(0, began + 1000); tick(began + 1000);
+  TrainingResult training;
+  TEST_ASSERT_TRUE(roundControllerGetLatestTrainingResult(training));
+  click(resetButton);
+  tick(g_mockMillis + 400);
+
+  roundControllerSetMatchInfo("alice", "Roundabout");
+  testOutboxCount = OFFLINE_BUFFER_CAPACITY;
+  testBufferCanAccept = false;
+  const int roundEventsBeforeDrill = testRoundEventCount;
+  began = startRun(static_cast<int>(RoundMode::ReactionDrill));
+  hit(MAX_TARGETS - 1, began + 500); tick(began + 500);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  click(stopButton);
+  TEST_ASSERT_EQUAL(0, roundControllerGetPenaltyCount());
+  click(resetButton);
+
+  TrainingResult latest;
+  TEST_ASSERT_TRUE(roundControllerGetLatestTrainingResult(latest));
+  TEST_ASSERT_EQUAL_STRING(training.id, latest.id);
+  TEST_ASSERT_EQUAL(training.timeMs, latest.timeMs);
+  TEST_ASSERT_EQUAL_STRING("alice", roundControllerGetContextId());
+  TEST_ASSERT_EQUAL_STRING("Roundabout", roundControllerGetStageName());
+  TEST_ASSERT_EQUAL(OFFLINE_BUFFER_CAPACITY, testOutboxCount);
+  TEST_ASSERT_EQUAL(roundEventsBeforeDrill, testRoundEventCount);
+  TEST_ASSERT_EQUAL(0, testCommitAttemptCount);
 }
 
 void test_settings_survive_boot_and_menu_exit_without_edits()
@@ -667,6 +708,7 @@ int main()
   RUN_TEST(test_unconfirmed_result_survives_inactivity_and_failed_commit);
   RUN_TEST(test_late_hits_cannot_create_unconfirmable_raw_time);
   RUN_TEST(test_training_penalty_correction_preserves_id_and_updates_score);
+  RUN_TEST(test_reaction_drill_preserves_phone_training_result_and_match_context);
   RUN_TEST(test_settings_survive_boot_and_menu_exit_without_edits);
   return UNITY_END();
 }

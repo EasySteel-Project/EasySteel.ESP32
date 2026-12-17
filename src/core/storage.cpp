@@ -1,4 +1,5 @@
 #include "storage.h"
+#include "round_mode.h"
 #include "config.h"
 
 #include <Preferences.h>
@@ -139,7 +140,7 @@ int storageLoadRoundMode()
   if (mode < 0)
   {
     bool requireAll = prefs.getBool("require_all", false);
-    mode = requireAll ? 1 : 0;
+    mode = static_cast<int>(requireAll ? RoundMode::LegacyAllTargets : RoundMode::Competition);
   }
   prefs.end();
   return mode;
@@ -149,7 +150,7 @@ void storageSaveRoundMode(int mode)
 {
   prefs.begin("easysteel", false);
   prefs.putInt("game_mode", mode);
-  prefs.putBool("require_all", mode == 1);
+  prefs.putBool("require_all", mode == static_cast<int>(RoundMode::LegacyAllTargets));
   prefs.end();
 }
 

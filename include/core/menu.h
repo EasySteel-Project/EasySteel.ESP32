@@ -3,6 +3,7 @@
 #include "config.h"
 #include "hw_context.h"
 #include "i18n.h"
+#include "round_mode.h"
 
 /// Initialize menu with button references.
 void menuInit(HwButtons& buttons);
@@ -21,10 +22,10 @@ int menuGetTargetCount();
 void menuSetTargetCount(int count);
 
 /// Get the active round mode: 0=Competition, 2=local Reaction Drill (1 is retired).
-int menuGetRoundMode();
+RoundMode menuGetRoundMode();
 
 /// Set the active round mode.
-void menuSetRoundMode(int mode);
+void menuSetRoundMode(RoundMode mode);
 
 /// Get the configured preparation delay in seconds (0..30).
 int menuGetPreparationDelay();

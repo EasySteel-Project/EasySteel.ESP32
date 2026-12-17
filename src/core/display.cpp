@@ -180,7 +180,7 @@ void displayUpdateStandby(
   int penaltyCount,
   bool serverConnected,
   int targetCount,
-  int roundMode,
+  RoundMode roundMode,
   const char *outboxStatus,
   int prepDelaySec)
 {
@@ -195,7 +195,7 @@ void displayUpdateStandby(
   oled.setCursor(0, 13);
 
   char modeTag[16];
-  if (roundMode == 2)
+  if (roundMode == RoundMode::ReactionDrill)
   {
     snprintf(modeTag, sizeof(modeTag), STR_MODE_TAG_DRILL);
   }
@@ -231,7 +231,7 @@ void displayUpdateStandby(
   // Large "Ready" / "Drill" status (Size 2)
   oled.setTextSize(2);
   oled.setCursor(0, 24);
-  oled.print((roundMode == 2) ? STR_MODE_TAG_DRILL : STR_READY);
+  oled.print((roundMode == RoundMode::ReactionDrill) ? STR_MODE_TAG_DRILL : STR_READY);
 
   // Right-aligned preparation delay badge (e.g. "+5s") when active
   if (prepDelaySec > 0)
@@ -250,7 +250,7 @@ void displayUpdateStandby(
   // Bottom info (y=44, Size 1): Last time or mode hint
   oled.setTextSize(1);
   oled.setCursor(0, 44);
-  if (roundMode == 2)
+  if (roundMode == RoundMode::ReactionDrill)
   {
     if (lastTimeMs > 0)
     {
@@ -295,7 +295,7 @@ void displayUpdateStandby(
   {
     oled.print(outboxStatus);
   }
-  else if (roundMode == 2)
+  else if (roundMode == RoundMode::ReactionDrill)
   {
     oled.print(STR_FOOTER_STANDBY_DRILL);
   }

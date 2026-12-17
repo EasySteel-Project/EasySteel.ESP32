@@ -12,42 +12,52 @@ void test_unconfigured_hits_do_not_reduce_missed_target_count(void)
     hitMask[3] = true;
     hitMask[4] = true;
 
-    TEST_ASSERT_EQUAL_INT(1, scoringRulesCalculateMissedTargets(3, hitMask));
+    TEST_ASSERT_EQUAL_INT(1, scoringRulesCalculateMissedTargets(3, hitMask, RoundMode::Competition));
 }
 
 void test_missed_target_count_handles_supported_boundaries(void)
 {
     bool hitMask[MAX_TARGETS] = {};
-    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(1, hitMask));
-    TEST_ASSERT_EQUAL_INT(4, scoringRulesCalculateMissedTargets(5, hitMask));
+    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(1, hitMask, RoundMode::Competition));
+    TEST_ASSERT_EQUAL_INT(4, scoringRulesCalculateMissedTargets(5, hitMask, RoundMode::Competition));
 
     hitMask[1] = true;
     hitMask[2] = true;
     hitMask[3] = true;
     hitMask[4] = true;
-    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(5, hitMask));
+    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(5, hitMask, RoundMode::Competition));
 }
 
 void test_only_configured_targets_are_recorded_outside_reaction_drill(void)
 {
-    TEST_ASSERT_TRUE(scoringRulesShouldRecordTarget(0, 3, 0));
-    TEST_ASSERT_TRUE(scoringRulesShouldRecordTarget(2, 3, 0));
-    TEST_ASSERT_FALSE(scoringRulesShouldRecordTarget(3, 3, 0));
-    TEST_ASSERT_TRUE(scoringRulesShouldRecordTarget(4, 3, 2));
+    TEST_ASSERT_TRUE(scoringRulesShouldRecordTarget(0, 3, RoundMode::Competition));
+    TEST_ASSERT_TRUE(scoringRulesShouldRecordTarget(2, 3, RoundMode::Competition));
+    TEST_ASSERT_FALSE(scoringRulesShouldRecordTarget(3, 3, RoundMode::Competition));
+    TEST_ASSERT_TRUE(scoringRulesShouldRecordTarget(4, 3, RoundMode::ReactionDrill));
+    TEST_ASSERT_FALSE(scoringRulesShouldRecordTarget(-1, 3, RoundMode::ReactionDrill));
+    TEST_ASSERT_FALSE(scoringRulesShouldRecordTarget(MAX_TARGETS, 3, RoundMode::ReactionDrill));
+}
+
+void test_only_stop_plate_ends_competition_and_any_accepted_hit_ends_drill(void)
+{
+    TEST_ASSERT_TRUE(scoringRulesHitEndsRound(0, RoundMode::Competition));
+    TEST_ASSERT_FALSE(scoringRulesHitEndsRound(1, RoundMode::Competition));
+    TEST_ASSERT_TRUE(scoringRulesHitEndsRound(0, RoundMode::ReactionDrill));
+    TEST_ASSERT_TRUE(scoringRulesHitEndsRound(MAX_TARGETS - 1, RoundMode::ReactionDrill));
 }
 
 void test_reaction_drill_always_scores_zero_missed_targets(void)
 {
     bool emptyMask[MAX_TARGETS] = {};
-    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(5, emptyMask, 2));
+    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(5, emptyMask, RoundMode::ReactionDrill));
 
     bool singleHitMask[MAX_TARGETS] = {};
     singleHitMask[2] = true;
-    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(5, singleHitMask, 2));
+    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(5, singleHitMask, RoundMode::ReactionDrill));
 
     bool stopHitMask[MAX_TARGETS] = {};
     stopHitMask[0] = true;
-    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(5, stopHitMask, 2));
+    TEST_ASSERT_EQUAL_INT(0, scoringRulesCalculateMissedTargets(5, stopHitMask, RoundMode::ReactionDrill));
 }
 
 void test_final_score_caps_time_without_overflow()
@@ -66,6 +76,7 @@ int main(int argc, char **argv)
     RUN_TEST(test_unconfigured_hits_do_not_reduce_missed_target_count);
     RUN_TEST(test_missed_target_count_handles_supported_boundaries);
     RUN_TEST(test_only_configured_targets_are_recorded_outside_reaction_drill);
+    RUN_TEST(test_only_stop_plate_ends_competition_and_any_accepted_hit_ends_drill);
     RUN_TEST(test_reaction_drill_always_scores_zero_missed_targets);
     return UNITY_END();
 }

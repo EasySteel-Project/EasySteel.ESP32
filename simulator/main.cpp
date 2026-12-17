@@ -4,6 +4,7 @@
 #include "host.h"
 #include "WiFi.h"
 #include "round_controller.h"
+#include "scoring_rules.h"
 #include "round_result.h"
 #include "menu.h"
 #include "network.h"
@@ -310,7 +311,7 @@ int run(int argc, char** argv)
           else if (command == "reset") { press(BTN_RESET_PIN); }
           else if (command == "drill")
           {
-            if (held.pin >= 0 || !roundControllerSetRoundMode(2))
+            if (held.pin >= 0 || !roundControllerSetRoundMode(static_cast<int>(RoundMode::ReactionDrill)))
             { throw std::runtime_error("Reaction Drill requires Standby"); }
           }
           else if (command == "confirm" || command == "discard" || command == "penalty")
@@ -334,7 +335,8 @@ int run(int argc, char** argv)
             if (consumed != argument.size()) { throw std::runtime_error("Invalid integer"); }
             if (command == "hit")
             {
-              if (value < 0 || value >= (roundControllerGetRoundMode() == 2 ? MAX_TARGETS : roundControllerGetTargetCount())) { throw std::runtime_error("Target out of range"); }
+              const auto mode = static_cast<RoundMode>(roundControllerGetRoundMode());
+              if (!scoringRulesShouldRecordTarget(value, roundControllerGetTargetCount(), mode)) { throw std::runtime_error("Target out of range"); }
               onSensorHitIdx(value);
             }
             else if (command == "wait")

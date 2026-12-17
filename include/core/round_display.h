@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config.h"
+#include "round_mode.h"
 #include <cstddef>
 
 namespace roundDisplay
@@ -13,7 +14,7 @@ struct StandbyView
   int penaltyCount;
   bool serverConnected;
   int targetCount;
-  int roundMode;
+  RoundMode roundMode;
   int prepDelaySec;
 };
 

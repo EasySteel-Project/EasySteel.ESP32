@@ -13,7 +13,7 @@ size_t testOutboxCount = 0;
 int testScreensaverTickCount = 0;
 int testScreensaverExitCount = 0;
 bool testProvisioning = false;
-void displayUpdateStandby(const char *deviceName, const char *stageName, unsigned long lastTimeMs, int penaltyCount, bool serverConnected, int targetCount, int roundMode, const char *outboxStatus, int prepDelaySec)
+void displayUpdateStandby(const char *deviceName, const char *stageName, unsigned long lastTimeMs, int penaltyCount, bool serverConnected, int targetCount, RoundMode roundMode, const char *outboxStatus, int prepDelaySec)
 {
   testStandbyRenderCount++;
   testStandbyPrepDelaySec = prepDelaySec;

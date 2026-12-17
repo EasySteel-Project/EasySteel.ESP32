@@ -153,7 +153,7 @@ void networkResetCredentials() { networkStartAPMode(); }
 bool displayInit() { return true; }
 void displayUpdate(const char*, const char*) {}
 void displayUpdateBigTime(const char*, const char*, const char*, float, int) {}
-void displayUpdateStandby(const char*, const char*, unsigned long, int, bool, int, int, const char*, int) {}
+void displayUpdateStandby(const char*, const char*, unsigned long, int, bool, int, RoundMode, const char*, int) {}
 void displayUpdateRunning(const char*, float, const bool*, int) {}
 void displayUpdateFinished(const char*, int, const bool*, int, const char*) {}
 void displayUpdateSplitDetail(int, int, int, const char*, const char*, int) {}

@@ -47,7 +47,7 @@ static int netItemIndex = 0;       // 0..12
 static int testSelectIndex = 0;    // 0..2
 
 static int configuredTargetCount = MAX_TARGETS;
-static int configuredRoundMode = 0;
+static RoundMode configuredRoundMode = RoundMode::Competition;
 static int configuredPreparationDelay = 0;
 static int configuredScreensaverTimeout = 5;
 static Language configuredLanguage = Language::DE;
@@ -121,14 +121,14 @@ void menuSetTargetCount(int count)
   configuredTargetCount = count;
 }
 
-int menuGetRoundMode()
+RoundMode menuGetRoundMode()
 {
   return configuredRoundMode;
 }
 
-void menuSetRoundMode(int mode)
+void menuSetRoundMode(RoundMode mode)
 {
-  configuredRoundMode = mode == 2 ? 2 : 0;
+  configuredRoundMode = mode;
 }
 
 int menuGetPreparationDelay()
@@ -544,7 +544,7 @@ bool menuTick(unsigned long currentMillis)
         switch (mainCatIndex)
         {
         case 0:
-          menuSetRoundMode(2);
+          menuSetRoundMode(RoundMode::ReactionDrill);
           menuActive = false;
           return false;
         case 1: currentState = MENU_STATE_TARGET_MENU; targetSubIndex = 0; break;

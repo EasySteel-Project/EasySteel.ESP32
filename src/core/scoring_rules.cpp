@@ -1,20 +1,21 @@
 #include "scoring_rules.h"
 
-bool scoringRulesShouldRecordTarget(int targetIndex, int targetCount, int roundMode)
+bool scoringRulesShouldRecordTarget(int targetIndex, int targetCount, RoundMode mode)
 {
   if (targetIndex < 0 || targetIndex >= MAX_TARGETS)
     return false;
 
-  // Reaction drill intentionally accepts the first hit from any connected sensor.
-  if (roundMode == 2)
-    return true;
-
-  return targetIndex == 0 || targetIndex < targetCount;
+  return mode == RoundMode::ReactionDrill || targetIndex == 0 || targetIndex < targetCount;
 }
 
-int scoringRulesCalculateMissedTargets(int targetCount, const bool hitMask[MAX_TARGETS], int roundMode)
+bool scoringRulesHitEndsRound(int targetIndex, RoundMode mode)
 {
-  if (roundMode == 2)
+  return mode == RoundMode::ReactionDrill || targetIndex == 0;
+}
+
+int scoringRulesCalculateMissedTargets(int targetCount, const bool hitMask[MAX_TARGETS], RoundMode mode)
+{
+  if (mode == RoundMode::ReactionDrill)
   {
     return 0;
   }

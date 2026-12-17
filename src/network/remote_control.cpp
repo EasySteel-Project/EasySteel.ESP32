@@ -1,4 +1,5 @@
 #include "remote_control.h"
+#include "round_mode.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -188,7 +189,7 @@ bool remoteControlActionAllowed(RemoteControlAction action, State state, int val
     case RemoteControlAction::Reset:
       return state == STANDBY || state == DELAY || state == RUNNING || state == FINISHED;
     case RemoteControlAction::SetMode:
-      return state == STANDBY && (value == 0 || value == 2);
+      return state == STANDBY && roundModeIsSelectable(value);
     case RemoteControlAction::SetPrepDelay:
       return state == STANDBY && value >= 0 && value <= 30;
     default:
