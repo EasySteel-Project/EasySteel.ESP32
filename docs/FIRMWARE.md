@@ -243,7 +243,7 @@ Compiled firmware binaries are output to `.pio/build/esp32dev/firmware.bin`.
 
 ## Runtime verification after HTTP migration
 
-The firmware prints `[BOOT] Reset reason` and, while idle, periodic `[HEALTH]` diagnostics with maximum loop gap, free heap, largest free heap block, and loop stack high-water mark. These diagnostics support hardware investigation; a successful host test or firmware build does not establish timing or reset behavior on a physical ESP32.
+Capture the serial log at 115200 baud with `pio device monitor` during the hardware soak test. The firmware prints `[BOOT] Reset reason` and emits a `[HEALTH]` line in Standby at most once per minute. The line includes current free internal heap (`heap`), the internal heap low-water mark since boot (`minHeap`), and the largest free internal heap block (`largest`), all in bytes. It also reports the maximum loop gap and loop stack high-water mark. Compare `heap` and `largest` after each web load cycle.
 
 Before pilot use, exercise phone pairing and all actions, repeated page loads, slow and incomplete request bodies, background/sleep transitions, multiple browsers, and PC connection/revocation. Compare physical start-to-hit measurements with and without HTTP traffic. Verify browser and Arduino OTA success, rejection during an active round, interrupted uploads, reservation expiry, and subsequent normal physical operation. Confirm AP scanning, credential saving, WPS, and AP/STA switching as well.
 

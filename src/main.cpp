@@ -3,7 +3,7 @@
 #include "network.h"
 #include "web_server.h"
 #include <esp_system.h>
-#include <esp_heap_caps.h>
+#include <cstdio>
 #include "round_controller.h"
 #include "ui_strings.h"
 #include "button.h"
@@ -121,10 +121,13 @@ void loop()
   if (roundControllerIsIdle() && currentMillis - lastDiagnosticsAt >= 60000)
   {
     lastDiagnosticsAt = currentMillis;
-    Serial.printf("[HEALTH] loopGapMaxUs=%lu heap=%u largest=%u stackFreeBytes=%u\n",
-      maximumLoopGapUs, ESP.getFreeHeap(),
-      static_cast<unsigned int>(heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),
+    char healthLine[128];
+    std::snprintf(healthLine, sizeof(healthLine),
+      "[HEALTH] loopGapMaxUs=%lu heap=%u minHeap=%u largest=%u stackFreeBytes=%u\n",
+      maximumLoopGapUs, static_cast<unsigned int>(ESP.getFreeHeap()),
+      static_cast<unsigned int>(ESP.getMinFreeHeap()), static_cast<unsigned int>(ESP.getMaxAllocHeap()),
       static_cast<unsigned int>(uxTaskGetStackHighWaterMark(nullptr)));
+    Serial.print(healthLine);
     maximumLoopGapUs = 0;
   }
 
