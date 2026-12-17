@@ -19,5 +19,7 @@ jobs:
         run: pio test -e native
       - name: Build ESP32 firmware
         run: pio run -e esp32dev
+      - name: Report OTA flash usage
+        run: python tools/check_ota_size.py .pio/build/esp32dev
       - name: Static analysis
         run: pio check -e esp32dev --skip-packages
