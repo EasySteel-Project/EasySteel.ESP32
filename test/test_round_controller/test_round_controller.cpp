@@ -19,6 +19,7 @@ extern int testCommitAttemptCount;
 extern int testResetEventCount, testRoundEventCount;
 extern int testStandbyRenderCount, testStandbyPrepDelaySec, testScreensaverTickCount, testScreensaverExitCount;
 extern int testBuzzerHighCount;
+extern int testMenuRenderCount;
 extern unsigned long testRawTime, testFinalTime;
 extern size_t testOutboxCount;
 extern char testStandbyOutboxStatus[24], testFinishedTime[16], testSplitTime[16], testSplitDelta[16];
@@ -67,6 +68,7 @@ void setUp()
   testResetEventCount = 0;
   testRoundEventCount = 0;
   testStandbyRenderCount = 0;
+  testMenuRenderCount = 0;
   testStandbyPrepDelaySec = -1;
   testScreensaverTickCount = 0;
   testScreensaverExitCount = 0;
@@ -328,6 +330,31 @@ void test_standalone_competition_after_boot_does_not_queue_results()
   click(resetButton);
   TEST_ASSERT_EQUAL(0, testCommitCount);
   TEST_ASSERT_FALSE(roundResultIsPending());
+}
+
+void test_menu_redraws_on_reentry_before_releasing_the_chord()
+{
+  for (int attempt = 1; attempt <= 2; ++attempt)
+  {
+    edge(stopButton, true);
+    edge(resetButton, true);
+    tick(g_mockMillis + MENU_HOLD_MS - 1);
+    TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+    tick(g_mockMillis + 1);
+    TEST_ASSERT_EQUAL(MENU, roundControllerGetState());
+    tick(g_mockMillis + 1);
+    TEST_ASSERT_EQUAL(attempt, testMenuRenderCount);
+    edge(stopButton, false);
+    edge(resetButton, false);
+    TEST_ASSERT_EQUAL(MENU, roundControllerGetState());
+    TEST_ASSERT_EQUAL(attempt, testMenuRenderCount);
+
+    edge(resetButton, true);
+    tick(g_mockMillis + 1600);
+    edge(resetButton, false);
+    TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+    tick(g_mockMillis + 1000);
+  }
 }
 
 void test_drill_entry_is_first_menu_action_and_reset_exits_standby()
@@ -776,6 +803,7 @@ int main()
   RUN_TEST(test_competition_freezes_first_stop_and_excludes_later_hits);
   RUN_TEST(test_false_start_preserves_drill_until_manual_reset);
   RUN_TEST(test_reaction_drill_is_local_repeats_and_returns_to_competition);
+  RUN_TEST(test_menu_redraws_on_reentry_before_releasing_the_chord);
   RUN_TEST(test_drill_entry_is_first_menu_action_and_reset_exits_standby);
   RUN_TEST(test_paired_phone_can_exit_idle_drill_without_starting_a_round);
   RUN_TEST(test_offline_drill_timeout_and_discard_never_submit);

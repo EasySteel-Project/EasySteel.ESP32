@@ -42,7 +42,11 @@ void displayUpdateSplitDetail(int hitIndex, int totalHits, int targetId, const c
 }
 void displayUpdateReaction(const char *timeStr, int hitTarget) {}
 void displayShowStartupAnimation() {}
-void displayUpdateMenuList(const char *headerTitle, const char *const *items, int itemCount, int selectedIndex, const char *footer) {}
+int testMenuRenderCount = 0;
+void displayUpdateMenuList(const char *headerTitle, const char *const *items, int itemCount, int selectedIndex, const char *footer)
+{
+  testMenuRenderCount++;
+}
 void displayUpdateValueEdit(const char *categoryTitle, const char *paramName, const char *valueStr, const char *hint, const char *footer) {}
 char testConfirmationTitle[64] = {};
 char testConfirmationLine1[64] = {};
