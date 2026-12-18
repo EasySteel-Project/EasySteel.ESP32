@@ -267,6 +267,29 @@ bool tcpProtocolValidateHits(const ResultHit *hits, int count, int targetCount)
   return true;
 }
 
+bool tcpProtocolValidDeviceName(const String& name)
+{
+  return name.length() == strlen(name.c_str()) && isPrintableText(name.c_str(), 32, false);
+}
+
+bool tcpProtocolValidResult(const char *runId, const char *contextId,
+  unsigned long rawTimeMs, unsigned long timeMs, int missCount, int penaltyCount,
+  int targetCount, const ResultHit *hits, int hitCount)
+{
+  if (!isIdentifier(runId, TCP_RUN_ID_BYTES, false) ||
+      (contextId && !isIdentifier(contextId, TCP_CONTEXT_ID_BYTES, true)) ||
+      targetCount < 1 || targetCount > TCP_MAX_TARGET_COUNT ||
+      missCount < 0 || missCount >= targetCount ||
+      penaltyCount < missCount || penaltyCount > TCP_MAX_PENALTY_COUNT ||
+      rawTimeMs > TCP_MAX_ROUND_TIME_MS ||
+      !tcpProtocolValidateHits(hits, hitCount, targetCount))
+  {
+    return false;
+  }
+  const unsigned long total = rawTimeMs + static_cast<unsigned long>(penaltyCount) * 3000UL;
+  return timeMs == (total > TCP_MAX_ROUND_TIME_MS ? TCP_MAX_ROUND_TIME_MS : total);
+}
+
 size_t tcpProtocolSerializeEvent(
   char *buffer,
   size_t capacity,
@@ -290,7 +313,7 @@ size_t tcpProtocolSerializeEvent(
 {
   if (!buffer || capacity < 2 || !event ||
       !isIdentifier(chipId.c_str(), 32, false) ||
-      !isPrintableText(deviceName.c_str(), 32, false) ||
+      !tcpProtocolValidDeviceName(deviceName) ||
       !isIdentifier(event, 32, false) ||
       !isKnownDeviceEvent(event) ||
       targetCount < 1 || targetCount > TCP_MAX_TARGET_COUNT ||
@@ -329,15 +352,8 @@ size_t tcpProtocolSerializeEvent(
 
   if (isEndEvent)
   {
-    if (!tcpProtocolValidateHits(hits, hitCount, targetCount) ||
-        !isIdentifier(runId, TCP_RUN_ID_BYTES, false) ||
-        missCount < 0 || missCount > targetCount - 1 ||
-        penaltyCount < missCount || penaltyCount > TCP_MAX_PENALTY_COUNT ||
-        rawTimeMs > timeMs ||
-        timeMs != (rawTimeMs + static_cast<unsigned long>(penaltyCount) * 3000UL > TCP_MAX_ROUND_TIME_MS
-          ? TCP_MAX_ROUND_TIME_MS
-          : rawTimeMs + static_cast<unsigned long>(penaltyCount) * 3000UL) ||
-        (contextId && !isIdentifier(contextId, TCP_CONTEXT_ID_BYTES, true)))
+    if (!tcpProtocolValidResult(runId, contextId, rawTimeMs, timeMs, missCount, penaltyCount,
+          targetCount, hits, hitCount))
     {
       return 0;
     }

@@ -69,7 +69,8 @@ void test_buffer_overflow_capacity(void)
     {
         char runId[24];
         snprintf(runId, sizeof(runId), "run-%d", index);
-        TEST_ASSERT_EQUAL(index < 20, pushRun(runId, 1000 + index * 10, 1000 + index * 10, 0, index % 2));
+        const unsigned long raw = 1000 + index * 10;
+        TEST_ASSERT_EQUAL(index < 20, pushRun(runId, raw, raw + 3000 * (index % 2), 0, index % 2));
     }
     TEST_ASSERT_EQUAL_UINT32(20, offlineBufferGetCount());
     TEST_ASSERT_FALSE(offlineBufferCanAccept());
@@ -134,14 +135,14 @@ void test_reconnect_makes_queued_result_available_again(void)
 
 void test_result_data_is_preserved_for_retransmission(void)
 {
-    pushRun("run-1", 1250, 4250, 1, 2, "match-17:stage-3");
+    TEST_ASSERT_TRUE(pushRun("run-1", 1250, 7250, 1, 2, "match-17:stage-3"));
 
     BufferedRunData run = {};
     TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
     TEST_ASSERT_EQUAL_STRING("run-1", run.runId);
     TEST_ASSERT_EQUAL_STRING("match-17:stage-3", run.contextId);
     TEST_ASSERT_EQUAL_UINT32(1250, run.rawTimeMs);
-    TEST_ASSERT_EQUAL_UINT32(4250, run.timeMs);
+    TEST_ASSERT_EQUAL_UINT32(7250, run.timeMs);
     TEST_ASSERT_EQUAL_INT(1, run.missCount);
     TEST_ASSERT_EQUAL_INT(2, run.penaltyCount);
 }
@@ -608,9 +609,53 @@ void test_repeated_stop_plate_hits_and_full_recorder_fit_the_result_frame(void)
         run.contextId, 0, run.hits, run.hitCount));
 }
 
+void test_new_results_must_be_serializable_before_commit()
+{
+    const unsigned int writes = mockNvs().writes;
+    TEST_ASSERT_FALSE(pushRun("bad-score", 1200, 1200, 1, 1));
+    TEST_ASSERT_FALSE(pushRun("bad id", 1200, 1200, 0, 0));
+    TEST_ASSERT_FALSE(pushRun("bad-context", 1200, 1200, 0, 0, "bad context"));
+    TEST_ASSERT_EQUAL(writes, mockNvs().writes);
+    TEST_ASSERT_EQUAL(0, offlineBufferGetCount());
+}
+
+void test_inconsistent_retained_result_survives_without_blocking_fifo()
+{
+    TEST_ASSERT_TRUE(pushRun("retained", 1200, 4200, 1, 1));
+    TEST_ASSERT_TRUE(pushRun("valid", 1100, 1100, 0, 0));
+    const size_t length = mockNvs().durable.size();
+    writeUint32(snapshot + SNAPSHOT_HEADER_BYTES + TCP_RUN_ID_BYTES + TCP_CONTEXT_ID_BYTES + 4, 1200);
+    const std::vector<uint8_t> original(snapshot + SNAPSHOT_HEADER_BYTES, snapshot + SNAPSHOT_HEADER_BYTES + SNAPSHOT_RUN_BYTES);
+    writeUint32(snapshot + 12, snapshotChecksum(length));
+    mockNvs().durable.assign(snapshot, snapshot + length);
+    TEST_ASSERT_TRUE(offlineBufferInit());
+    TEST_ASSERT_TRUE(pushRun("next", 1400, 1400, 0, 0));
+    BufferedRunData run = {};
+    for (const char* id : {"valid", "next"})
+    {
+        offlineBufferMarkAllUnsent();
+        TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
+        TEST_ASSERT_EQUAL_STRING(id, run.runId);
+        TEST_ASSERT_TRUE(offlineBufferMarkOldestQueued(id));
+        TEST_ASSERT_TRUE(offlineBufferCompleteOldestSend(id, 100));
+        TEST_ASSERT_TRUE(offlineBufferAcknowledge(id));
+        offlineBufferTick(true);
+        TEST_ASSERT_TRUE(offlineBufferInit());
+    }
+    TEST_ASSERT_EQUAL(1, offlineBufferGetCount());
+    TEST_ASSERT_FALSE(offlineBufferPeekOldestUnsent(run));
+    TEST_ASSERT_EQUAL_UINT8_ARRAY(original.data(), mockNvs().durable.data() + SNAPSHOT_HEADER_BYTES, SNAPSHOT_RUN_BYTES);
+    TEST_ASSERT_FALSE(offlineBufferPrepareOta());
+    TEST_ASSERT_TRUE(pushRun("later", 1500, 1500, 0, 0));
+    TEST_ASSERT_TRUE(offlineBufferPeekOldestUnsent(run));
+    TEST_ASSERT_EQUAL_STRING("later", run.runId);
+}
+
 int main(int argc, char **argv)
 {
     UNITY_BEGIN();
+    RUN_TEST(test_new_results_must_be_serializable_before_commit);
+    RUN_TEST(test_inconsistent_retained_result_survives_without_blocking_fifo);
     RUN_TEST(test_repeated_stop_plate_hits_and_full_recorder_fit_the_result_frame);
     RUN_TEST(test_hits_survive_reboot_reconnect_and_serialize_in_sensor_order);
     RUN_TEST(test_legacy_snapshot_keeps_results_without_inventing_hits);

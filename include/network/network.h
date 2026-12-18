@@ -8,8 +8,14 @@ bool networkIsProvisioning();
 /// True if WiFi is currently connected in STA mode.
 bool networkIsWiFiConnected();
 
-/// True if the TCP timing server is connected.
+/// True after Protocol v1 negotiation with the timing server.
 bool networkIsServerConnected();
+
+/// Disconnect first so no queued frame survives a physical outbox clear.
+bool networkClearOutbox();
+
+/// A pending result must stay bound to the configured endpoint.
+bool networkCanSetServer(const String& address, uint16_t port);
 
 /// Stop AP/Webserver provisioning and switch to manual offline mode.
 void networkStopProvisioningAndSetManual();

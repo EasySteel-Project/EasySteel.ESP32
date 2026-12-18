@@ -279,6 +279,8 @@ struct WebStrings
   const char *webApiStateOverflow;
   const char *webApiInvalidJson;
   const char *webApiInvalidServerIp;
+  const char *webApiInvalidDeviceName;
+  const char *webApiServerChangeBlocked;
   const char *webApiPairingAttempts;
   const char *webApiInvalidPin;
   const char *webApiPairingInactive;

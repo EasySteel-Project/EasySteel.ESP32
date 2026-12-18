@@ -125,4 +125,4 @@ void networkResetCredentials() {}
 bool offlineBufferCanAccept() { return testBufferCanAccept; }
 bool offlineBufferHasStorageError() { return !testCommitAllowed; }
 size_t offlineBufferGetCount() { return testOutboxCount; }
-bool offlineBufferClear() { return testCommitAllowed; }
+bool networkClearOutbox() { return testCommitAllowed; }

@@ -12,7 +12,7 @@ void tcpClientTick(unsigned long currentMillis, bool stationUnavailable, const S
 /// Send a best-effort JSON event to the external timing server.
 void tcpClientSendEvent(const String& chipId, const String& deviceName, bool provisioning, const char *event, int target, unsigned long timeMs);
 
-/// Returns true if currently connected to the TCP timing server.
+/// True only after the timing server has negotiated Protocol v1 result ACKs.
 bool tcpClientIsConnected();
 
 /// Disconnect current TCP socket.

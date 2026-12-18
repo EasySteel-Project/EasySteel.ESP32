@@ -6,6 +6,20 @@
 #include "i18n.cpp"
 #include "wifi_manager.cpp"
 #include "network.cpp"
+#include "tcp_protocol.cpp"
+#include "tcp_outgoing_queue.cpp"
+
+static size_t pendingResults;
+static bool outboxError;
+static String savedName;
+size_t offlineBufferGetCount() { return pendingResults; }
+bool offlineBufferHasStorageError() { return outboxError; }
+bool offlineBufferClear()
+{
+  TEST_ASSERT_EQUAL(0, tcpOutgoingQueueGetCount());
+  pendingResults = 0;
+  return true;
+}
 
 static State roundState;
 static bool maintenance;
@@ -19,7 +33,7 @@ void displayUpdate(const char*, const char*) {}
 State roundControllerGetState() { return roundState; }
 bool roundControllerIsIdle() { return roundState == STANDBY; }
 bool storageLoadDevicePassword(String& password, uint32_t (*)()) { password = "password"; return true; }
-void storageLoadDevice(String&, String&, uint16_t&, const String&) {}
+void storageLoadDevice(String& name, String&, uint16_t&, const String&) { name = savedName; }
 void storageClearDevice() {}
 bool storageLoadWiFi(String& ssid, String& pass) { ssid = "Test"; pass = "password"; return true; }
 bool storageSaveWiFi(const String&, const String&) { ++saves; return saveAllowed; }
@@ -40,7 +54,7 @@ bool webServerCheckAndClearWpsPending()
   return pending;
 }
 void tcpClientInit() { ++tcpStarts; }
-void tcpClientDisconnect() {}
+void tcpClientDisconnect() { tcpOutgoingQueueClear(); }
 bool tcpClientIsConnected() { return false; }
 void tcpClientTick(unsigned long, bool blocked, const String&, uint16_t, const String&, const String&)
 {
@@ -52,6 +66,9 @@ void tcpClientSendEvent(const String&, const String&, bool, const char*, int, un
 void setUp()
 {
   WiFi = MockWiFi{};
+  savedName = "Timer";
+  pendingResults = 0;
+  outboxError = false;
   ESP.restarts = 0;
   g_mockMillis = 0;
   g_mockPinState = HIGH;
@@ -83,6 +100,42 @@ static void loseLink()
   WiFi.disconnect();
   WiFi.event(ARDUINO_EVENT_WIFI_STA_DISCONNECTED, {{201}});
   tick(0);
+}
+
+void test_server_change_requires_healthy_empty_outbox()
+{
+  serverIP = "192.168.1.1";
+  tcpPort = 53421;
+  pendingResults = 1;
+  TEST_ASSERT_TRUE(networkCanSetServer(serverIP, tcpPort));
+  TEST_ASSERT_FALSE(networkCanSetServer("192.168.1.2", tcpPort));
+  TEST_ASSERT_FALSE(networkCanSetServer(serverIP, 53422));
+  pendingResults = 0;
+  outboxError = true;
+  TEST_ASSERT_FALSE(networkCanSetServer("", tcpPort));
+  outboxError = false;
+  TEST_ASSERT_TRUE(networkCanSetServer("192.168.1.2", 53422));
+}
+
+void test_manual_clear_disconnects_before_erasing_outbox()
+{
+  pendingResults = 1;
+  TEST_ASSERT_TRUE(tcpOutgoingQueuePush("frame", 5, TcpMessageKind::ConfirmedResult, "run1"));
+  TcpOutgoingCompletion completion = {};
+  TEST_ASSERT_FALSE(tcpOutgoingQueueConsume(2, completion));
+  TEST_ASSERT_TRUE(networkClearOutbox());
+  TcpOutgoingView view = {};
+  TEST_ASSERT_FALSE(tcpOutgoingQueuePeek(view));
+}
+
+void test_invalid_saved_name_falls_back_to_device_id()
+{
+  savedName = "12345678901234567890123456789012";
+  bootOnline();
+  TEST_ASSERT_EQUAL_STRING(networkGetDeviceID().c_str(), networkGetDeviceName().c_str());
+  TEST_ASSERT_TRUE(tcpProtocolValidDeviceName(networkGetDeviceName()));
+  TEST_ASSERT_TRUE(tcpProtocolValidDeviceName("12345678901234567890123456789\xc3\xa4"));
+  TEST_ASSERT_FALSE(tcpProtocolValidDeviceName("123456789012345678901234567890\xc3\xa4"));
 }
 
 void test_router_returns_after_boot_timeout()
@@ -300,6 +353,9 @@ void test_wps_saves_only_after_ip()
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_server_change_requires_healthy_empty_outbox);
+  RUN_TEST(test_manual_clear_disconnects_before_erasing_outbox);
+  RUN_TEST(test_invalid_saved_name_falls_back_to_device_id);
   RUN_TEST(test_router_returns_after_boot_timeout);
   RUN_TEST(test_stale_connected_status_does_not_hide_disconnect);
   RUN_TEST(test_dhcp_survives_retry_interval_and_late_ip);

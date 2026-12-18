@@ -267,6 +267,8 @@
 #define STR_WEB_API_STATE_OVERFLOW i18nWeb().webApiStateOverflow
 #define STR_WEB_API_INVALID_JSON i18nWeb().webApiInvalidJson
 #define STR_WEB_API_INVALID_SERVER_IP i18nWeb().webApiInvalidServerIp
+#define STR_WEB_API_INVALID_DEVICE_NAME i18nWeb().webApiInvalidDeviceName
+#define STR_WEB_API_SERVER_CHANGE_BLOCKED i18nWeb().webApiServerChangeBlocked
 #define STR_WEB_API_PAIRING_ATTEMPTS i18nWeb().webApiPairingAttempts
 #define STR_WEB_API_INVALID_PIN i18nWeb().webApiInvalidPin
 #define STR_WEB_API_PAIRING_INACTIVE i18nWeb().webApiPairingInactive

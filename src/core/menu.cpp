@@ -838,7 +838,7 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
     case MENU_STATE_OUTBOX_CLEAR_CONFIRM:
       if (startPressed) // JA
       {
-        if (!offlineBufferClear())
+        if (!networkClearOutbox())
         {
           displayUpdateConfirmation(STR_OUTBOX_STORAGE_ERROR, STR_OUTBOX_SERVICE, STR_OUTBOX_BLOCKED, STR_EDIT_CANCEL);
           break;

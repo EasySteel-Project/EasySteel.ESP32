@@ -20,6 +20,11 @@ struct ResultHit
 
 constexpr int TCP_MAX_RESULT_HITS = 16;
 
+bool tcpProtocolValidDeviceName(const String& name);
+bool tcpProtocolValidResult(const char *runId, const char *contextId,
+  unsigned long rawTimeMs, unsigned long timeMs, int missCount, int penaltyCount,
+  int targetCount, const ResultHit *hits, int hitCount);
+
 // Preserve sensor order, including repeated Stop plate hits from older firmware.
 bool tcpProtocolValidateHits(const ResultHit *hits, int count, int targetCount);
 

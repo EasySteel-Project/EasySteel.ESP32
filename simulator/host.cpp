@@ -8,6 +8,7 @@
 #include "network.h"
 #include "tcp_client.h"
 #include "outbox_storage.h"
+#include "offline_buffer.h"
 #include "display.h"
 #include "watchdog.h"
 #include <array>
@@ -196,6 +197,11 @@ bool outboxStorageWrite(const void* buffer, size_t length)
 bool networkIsProvisioning() { return false; }
 bool networkIsWiFiConnected() { return hostNetworkEnabled; }
 bool networkIsServerConnected() { return tcpClientIsConnected(); }
+bool networkClearOutbox()
+{
+  tcpClientDisconnect();
+  return offlineBufferClear();
+}
 void networkSendEvent(const char* event, int target, unsigned long time)
 {
   tcpClientSendEvent(deviceId, deviceName, false, event, target, time);

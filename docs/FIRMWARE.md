@@ -184,7 +184,12 @@ The dashboard exposes Start in `STANDBY` and `FINISHED`, Stop in `DELAY` and `RU
 - Confirmed results use a 20-entry RAM working set backed by one versioned, CRC32-checked NVS blob (`es_outbox/snapshot`). All persisted integers have fixed-width little-endian encoding.
 - Physical confirmation is accepted only after the snapshot commit succeeds. Failure keeps the result pending and displays a storage warning; keep the device powered and record the result before servicing storage.
 - Boot restores retained results even without Wi-Fi. A full outbox blocks new official rounds instead of replacing an old result. Solo Training remains independent.
-- Standby shows the pending ACK count. Full/error warnings suppress the screensaver, as do pending ACKs.
+- Standby shows the retained result count. Full/error warnings and pending results suppress the screensaver.
+- The timer reports a connected server only after Protocol v1 ACK negotiation. Only the initial `online` frame may be sent before negotiation.
+- Device names must fit 31 printable UTF-8 bytes. If a previously saved name is invalid, the timer uses its device ID until the name is corrected.
+- The server address and port cannot change while results remain or storage is unavailable. A successful endpoint change clears the previous match context.
+- Clear Outbox disconnects TCP before erasing retained results. It cannot retract bytes already delivered to the socket.
+- A record that fails protocol validation inside an otherwise intact snapshot stays in the outbox and counts toward capacity. The timer logs the problem at boot and delivers the remaining valid results in order. Preserve the snapshot for inspection before any manual clear.
 - ACK reception changes only RAM state. The next network tick in `STANDBY` or `FINISHED` commits removal; `DELAY`, `RUNNING`, and all other states perform no outbox flash writes. Failed writes latch a storage fault until restart, preserving the prior RAM state and avoiding further writes after an uncertain commit.
 - Invalid, incompatible, or unreadable snapshots are never automatically erased. Such failures block official starts and require storage service. Partition erasure and unrecoverable flash damage cannot be repaired by this mechanism.
 - The network loop executes at most one non-blocking socket write (`MSG_DONTWAIT`) per tick, preventing watchdog stalls.

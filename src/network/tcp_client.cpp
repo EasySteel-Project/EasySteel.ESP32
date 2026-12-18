@@ -88,6 +88,7 @@ static char acceptedContextRequestId[TCP_RUN_ID_BYTES] = {};
 
 static void resetPendingTransmission()
 {
+  protocolSessionState = ProtocolSessionState::AwaitingCapabilities;
   tcpOutgoingQueueClear();
   offlineBufferMarkAllUnsent();
 }
@@ -286,12 +287,13 @@ void tcpClientInit()
 
 bool tcpClientIsConnected()
 {
-  return tcpClient && tcpClient.connected();
+  return protocolSessionState == ProtocolSessionState::Ready && tcpClient && tcpClient.connected();
 }
 
 void tcpClientDisconnect()
 {
   connectAttempt.cancel();
+  acceptedContextRequestId[0] = '\0';
   if (tcpClient)
     tcpClient.stop();
   resetPendingTransmission();
@@ -308,7 +310,7 @@ void tcpClientSendEvent(
   if (provisioning)
     return;
 
-  if (!tcpClient || !tcpClient.connected())
+  if (!tcpClientIsConnected())
   {
     return;
   }
@@ -370,7 +372,12 @@ void tcpClientTick(
         lastServerPingSequence = 0;
         incomingFramer.reset();
         resetPendingTransmission();
-        tcpClientSendEvent(chipId, deviceName, stationUnavailable, "online", -1, 0);
+        // The greeting is the only frame allowed before negotiation.
+        if (!enqueueEvent(chipId, deviceName, "online", -1, 0,
+              roundControllerGetTargetCount(), TcpMessageKind::Live))
+        {
+          tcpClient.stop();
+        }
       }
       return;
     }
@@ -405,19 +412,26 @@ void tcpClientTick(
     return;
   }
 
-  receiveServerMessages(currentMillis, chipId, deviceName);
-
-  if (!tcpClient || !tcpClient.connected())
+  if (protocolSessionState == ProtocolSessionState::AwaitingCapabilities)
   {
-    return;
+    // Never promote a local round if the operator starts during negotiation.
+    if (tcpNegotiationExpired(currentMillis, connectedAtMs) ||
+        !tcpReconnectAllowed(roundControllerGetState(), roundControllerIsMatchActive()))
+    {
+      tcpClient.stop();
+      resetPendingTransmission();
+      return;
+    }
+    if (tcpOutgoingQueueGetCount() != 0)
+    {
+      flushOneNonBlockingWrite(currentMillis);
+      return;
+    }
   }
 
-  if (protocolSessionState == ProtocolSessionState::AwaitingCapabilities &&
-      tcpNegotiationExpired(currentMillis, connectedAtMs))
+  receiveServerMessages(currentMillis, chipId, deviceName);
+  if (!tcpClientIsConnected())
   {
-    Serial.println("[TCP] Required protocol v1 capabilities missing; reconnecting");
-    tcpClient.stop();
-    resetPendingTransmission();
     return;
   }
 

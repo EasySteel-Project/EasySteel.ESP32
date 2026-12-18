@@ -375,12 +375,23 @@ static void handleSaveSettings(String& deviceName, String& serverIP, uint16_t& t
   if (name.length() == 0)
     name = deviceName;
 
+  if (!tcpProtocolValidDeviceName(name))
+  {
+    sendJsonError(400, STR_WEB_API_INVALID_DEVICE_NAME, true);
+    return;
+  }
+
   uint16_t port = portStr.length() > 0 ? (uint16_t)portStr.toInt() : DEFAULT_TCP_PORT;
   if (port == 0)
     port = DEFAULT_TCP_PORT;
 
   bool portChanged = (port != tcpPort);
   bool ipChanged = (srvIp != serverIP);
+  if (!networkCanSetServer(srvIp, port))
+  {
+    sendJsonError(409, STR_WEB_API_SERVER_CHANGE_BLOCKED, true);
+    return;
+  }
 
   deviceName = name;
   serverIP = srvIp;
@@ -411,6 +422,7 @@ static void handleSaveSettings(String& deviceName, String& serverIP, uint16_t& t
   {
     Serial.println("TCP server settings changed. Disconnecting existing socket...");
     tcpClientDisconnect();
+    roundControllerClearMatchSession();
   }
 }
 

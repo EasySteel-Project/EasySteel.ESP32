@@ -63,9 +63,13 @@ previously queued Competition delivery remain active.
 
 Start, wait for `running`, hit intermediate targets, then `hit 0`. The result remains
 local until `confirm`. Wait at least 500 ms after a button action before another one
-to respect debounce and firmware cooldown. `await connected` means the TCP socket is
-connected; allow 500 ms before starting a scripted round for capabilities and match context.
+to respect debounce and firmware cooldown. `await connected` waits for Protocol v1
+capability negotiation. Match context assignment is a separate step.
 The random countdown and 30-second round timeout are the firmware defaults.
+
+After building the simulator, run `.\test\simulator_delivery.ps1` from the firmware
+repository root to check negotiation, an incorrect ACK, reconnect and final delivery
+against a temporary loopback server. The test uses an in-memory outbox.
 
 With a compatible server running, execute a reproducible clean round:
 

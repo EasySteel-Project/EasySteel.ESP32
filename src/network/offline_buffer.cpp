@@ -3,19 +3,18 @@
 #include <Arduino.h>
 #include <cstring>
 
-enum class DeliveryState : uint8_t { Unsent, Queued, Sent, Acknowledged };
+enum class DeliveryState : uint8_t { Unsent, Queued, Sent, Acknowledged, Quarantined };
+
+static constexpr size_t LEGACY_RUN_BYTES = TCP_RUN_ID_BYTES + TCP_CONTEXT_ID_BYTES + 20;
+static constexpr size_t SNAPSHOT_RUN_BYTES = LEGACY_RUN_BYTES + 4 + TCP_MAX_RESULT_HITS * 8;
 
 struct BufferedRun
 {
-  char runId[TCP_RUN_ID_BYTES];
-  char contextId[TCP_CONTEXT_ID_BYTES];
-  unsigned long rawTimeMs;
-  unsigned long timeMs;
-  int missCount;
-  int penaltyCount;
-  int targetCount;
-  int hitCount;
-  ResultHit hits[TCP_MAX_RESULT_HITS];
+  union
+  {
+    BufferedRunData data;
+    uint8_t original[SNAPSHOT_RUN_BYTES];
+  };
   DeliveryState state;
   bool acknowledgementEligible;
   unsigned long sentAtMs;
@@ -32,8 +31,6 @@ static bool storageError = false;
 
 // Fixed-width little-endian format, independent of struct padding or host ABI.
 static constexpr size_t SNAPSHOT_HEADER_BYTES = 16;
-static constexpr size_t LEGACY_RUN_BYTES = TCP_RUN_ID_BYTES + TCP_CONTEXT_ID_BYTES + 20;
-static constexpr size_t SNAPSHOT_RUN_BYTES = LEGACY_RUN_BYTES + 4 + TCP_MAX_RESULT_HITS * 8;
 static constexpr size_t SNAPSHOT_BYTES = SNAPSHOT_HEADER_BYTES + BACKUP_BUFFER_SIZE * SNAPSHOT_RUN_BYTES;
 static uint8_t snapshot[SNAPSHOT_BYTES];
 static constexpr uint32_t SNAPSHOT_MAGIC = 0x424f5345; // ESOB
@@ -76,8 +73,14 @@ static uint32_t snapshotChecksum(size_t length)
   return ~crc;
 }
 
-static void encodeRun(uint8_t *bytes, const BufferedRun& run)
+static void encodeRun(uint8_t *bytes, const BufferedRun& slot)
 {
+  if (slot.state == DeliveryState::Quarantined)
+  {
+    memcpy(bytes, slot.original, SNAPSHOT_RUN_BYTES);
+    return;
+  }
+  const BufferedRunData& run = slot.data;
   memcpy(bytes, run.runId, TCP_RUN_ID_BYTES);
   bytes += TCP_RUN_ID_BYTES;
   memcpy(bytes, run.contextId, TCP_CONTEXT_ID_BYTES);
@@ -95,7 +98,7 @@ static void encodeRun(uint8_t *bytes, const BufferedRun& run)
   }
 }
 
-static bool decodeRun(const uint8_t *bytes, BufferedRun& run, bool legacy)
+static bool decodeRun(const uint8_t *bytes, BufferedRunData& run, bool legacy)
 {
   run = {};
   memcpy(run.runId, bytes, TCP_RUN_ID_BYTES);
@@ -135,13 +138,21 @@ static bool decodeRun(const uint8_t *bytes, BufferedRun& run, bool legacy)
       }
       run.hits[index] = {static_cast<int>(target), readUint32(bytes + 28 + index * 8)};
     }
-    if (!tcpProtocolValidateHits(run.hits, run.hitCount, run.targetCount))
-    {
-      return false;
-    }
   }
-  run.state = DeliveryState::Unsent;
-  return true;
+  return tcpProtocolValidResult(run.runId, run.contextId, run.rawTimeMs, run.timeMs,
+    run.missCount, run.penaltyCount, run.targetCount, run.hits, run.hitCount);
+}
+
+// Keep unsendable legacy records in the snapshot without blocking valid runs.
+// Rotating only the leading quarantined slots preserves delivery order.
+static void advancePastQuarantined()
+{
+  for (size_t i = 0; i < backupCount && backupBuffer[backupTail].state == DeliveryState::Quarantined; ++i)
+  {
+    if (backupHead != backupTail) { backupBuffer[backupHead] = backupBuffer[backupTail]; }
+    backupHead = (backupHead + 1) % BACKUP_BUFFER_SIZE;
+    backupTail = (backupTail + 1) % BACKUP_BUFFER_SIZE;
+  }
 }
 
 static bool persistSnapshot(const BufferedRun *appended = nullptr, size_t skipped = 0, bool prepareOta = false)
@@ -210,15 +221,22 @@ bool offlineBufferInit()
   }
   for (size_t index = 0; index < count; index++)
   {
-    if (!decodeRun(snapshot + SNAPSHOT_HEADER_BYTES + index * runBytes, backupBuffer[index], legacy))
+    const uint8_t* bytes = snapshot + SNAPSHOT_HEADER_BYTES + index * runBytes;
+    BufferedRun& slot = backupBuffer[index];
+    slot = {};
+    if (!decodeRun(bytes, slot.data, legacy))
     {
-      storageError = true;
-      return false;
+      // The snapshot CRC and record boundaries are valid. Preserve the original
+      // bytes, padding legacy slots with an empty hit list on the next commit.
+      slot.state = DeliveryState::Quarantined;
+      for (size_t n = 0; n < SNAPSHOT_RUN_BYTES; ++n) { slot.original[n] = n < runBytes ? bytes[n] : 0; }
+      Serial.println("[OUTBOX] Inconsistent result retained for inspection; skipping transmission");
     }
   }
   backupCount = count;
   otaCompatibleEmpty = legacy && count == 0;
   backupHead = count % BACKUP_BUFFER_SIZE;
+  advancePastQuarantined();
   storageReady = true;
   return true;
 }
@@ -234,20 +252,13 @@ bool offlineBufferPush(
   const ResultHit *hits,
   int hitCount)
 {
-  if (!offlineBufferCanAccept() || !runId || !runId[0] || strlen(runId) >= TCP_RUN_ID_BYTES ||
-      (contextId && strlen(contextId) >= TCP_CONTEXT_ID_BYTES) ||
-      rawTimeMs > TCP_MAX_ROUND_TIME_MS || timeMs > TCP_MAX_ROUND_TIME_MS || timeMs < rawTimeMs ||
-      targetCount < 1 || targetCount > TCP_MAX_TARGET_COUNT || missCount < 0 || missCount >= targetCount ||
-      penaltyCount < missCount || penaltyCount > TCP_MAX_PENALTY_COUNT)
+  if (!offlineBufferCanAccept() || !tcpProtocolValidResult(runId, contextId, rawTimeMs, timeMs,
+        missCount, penaltyCount, targetCount, hits, hitCount))
   {
     return false;
   }
-
-  if (!tcpProtocolValidateHits(hits, hitCount, targetCount))
-  {
-    return false;
-  }
-  BufferedRun run = {};
+  BufferedRun slot = {};
+  BufferedRunData& run = slot.data;
   snprintf(run.runId, sizeof(run.runId), "%s", runId);
   snprintf(run.contextId, sizeof(run.contextId), "%s", contextId ? contextId : "");
   run.rawTimeMs = rawTimeMs;
@@ -260,16 +271,14 @@ bool offlineBufferPush(
   {
     run.hits[index] = hits[index];
   }
-  run.state = DeliveryState::Unsent;
-  run.acknowledgementEligible = false;
-  run.sentAtMs = 0;
-  if (!persistSnapshot(&run))
+  if (!persistSnapshot(&slot))
   {
     return false;
   }
-  backupBuffer[backupHead] = run;
+  backupBuffer[backupHead] = slot;
   backupHead = (backupHead + 1) % BACKUP_BUFFER_SIZE;
   backupCount++;
+  advancePastQuarantined();
 
   Serial.print("[BACKUP] Buffered offline run: ");
   Serial.print(timeMs);
@@ -283,16 +292,7 @@ bool offlineBufferPeekOldestUnsent(BufferedRunData& run)
   if (!storageReady || storageError || backupCount == 0 || backupBuffer[backupTail].state != DeliveryState::Unsent)
     return false;
 
-  const BufferedRun& oldest = backupBuffer[backupTail];
-  snprintf(run.runId, sizeof(run.runId), "%s", oldest.runId);
-  snprintf(run.contextId, sizeof(run.contextId), "%s", oldest.contextId);
-  run.rawTimeMs = oldest.rawTimeMs;
-  run.timeMs = oldest.timeMs;
-  run.missCount = oldest.missCount;
-  run.penaltyCount = oldest.penaltyCount;
-  run.targetCount = oldest.targetCount;
-  run.hitCount = oldest.hitCount;
-  memcpy(run.hits, oldest.hits, sizeof(run.hits));
+  run = backupBuffer[backupTail].data;
   return true;
 }
 
@@ -302,7 +302,7 @@ bool offlineBufferMarkOldestQueued(const char *runId)
     return false;
 
   BufferedRun& oldest = backupBuffer[backupTail];
-  if (oldest.state != DeliveryState::Unsent || strcmp(oldest.runId, runId) != 0)
+  if (oldest.state != DeliveryState::Unsent || strcmp(oldest.data.runId, runId) != 0)
     return false;
 
   oldest.state = DeliveryState::Queued;
@@ -317,7 +317,7 @@ bool offlineBufferCompleteOldestSend(
     return false;
 
   BufferedRun& oldest = backupBuffer[backupTail];
-  if (oldest.state != DeliveryState::Queued || strcmp(oldest.runId, runId) != 0)
+  if (oldest.state != DeliveryState::Queued || strcmp(oldest.data.runId, runId) != 0)
     return false;
 
   oldest.state = DeliveryState::Sent;
@@ -352,7 +352,7 @@ bool offlineBufferAcknowledge(const char *runId)
     return false;
 
   BufferedRun& oldest = backupBuffer[backupTail];
-  if (!oldest.acknowledgementEligible || strcmp(oldest.runId, runId) != 0)
+  if (!oldest.acknowledgementEligible || strcmp(oldest.data.runId, runId) != 0)
     return false;
 
   oldest.state = DeliveryState::Acknowledged;
@@ -370,6 +370,7 @@ void offlineBufferTick(bool storageAllowed)
   {
     backupTail = (backupTail + 1) % BACKUP_BUFFER_SIZE;
     backupCount--;
+    advancePastQuarantined();
   }
 }
 
@@ -394,7 +395,8 @@ void offlineBufferMarkAllUnsent()
   for (size_t index = 0; index < backupCount; index++)
   {
     const size_t bufferIndex = (backupTail + index) % BACKUP_BUFFER_SIZE;
-    if (backupBuffer[bufferIndex].state != DeliveryState::Acknowledged)
+    if (backupBuffer[bufferIndex].state != DeliveryState::Acknowledged &&
+        backupBuffer[bufferIndex].state != DeliveryState::Quarantined)
     {
       backupBuffer[bufferIndex].state = DeliveryState::Unsent;
     }

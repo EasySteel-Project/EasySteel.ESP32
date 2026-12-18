@@ -61,6 +61,11 @@ void networkInit(Button *abortBtn)
   }
 
   storageLoadDevice(deviceName, serverIP, tcpPort, chipId);
+  if (!tcpProtocolValidDeviceName(deviceName))
+  {
+    Serial.println("[NETWORK] Invalid stored device name; using device ID until corrected");
+    deviceName = chipId;
+  }
 
   String ssid, pass;
   if (storageLoadWiFi(ssid, pass))
@@ -140,6 +145,18 @@ bool networkIsServerConnected()
   return !provisioning && tcpClientIsConnected();
 }
 
+bool networkCanSetServer(const String& address, uint16_t port)
+{
+  return (address == serverIP && port == tcpPort) ||
+    (offlineBufferGetCount() == 0 && !offlineBufferHasStorageError());
+}
+
+bool networkClearOutbox()
+{
+  tcpClientDisconnect();
+  return offlineBufferClear();
+}
+
 const String &networkGetDeviceName()
 {
   return deviceName;
@@ -177,6 +194,7 @@ void networkResetCredentials()
 
 void networkResetSettings()
 {
+  if (offlineBufferGetCount() != 0 || offlineBufferHasStorageError()) { return; }
   storageClearDevice();
 }
 
