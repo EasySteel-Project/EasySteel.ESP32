@@ -564,6 +564,10 @@ void roundControllerTick(unsigned long currentMillis)
   {
     if (static_cast<long>(inputCooldownUntil - currentMillis) > 0)
     {
+      // Discard the whole press instead of replaying it with a shorter duration.
+      btnStart->consumeCurrentPress();
+      btnStop->consumeCurrentPress();
+      btnReset->consumeCurrentPress();
       return;
     }
     inputCooldownUntil = 0;
@@ -622,8 +626,8 @@ void roundControllerTick(unsigned long currentMillis)
       {
         if (!roundModeUsesLocalResult(settings->mode, currentRoundIsSoloTraining)) { return; }
         resetToStandby(true);
+        // A new countdown must accept physical Stop and Reset immediately.
         handleStandbyInput(currentMillis, true);
-        inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
         return;
       }
       else
@@ -808,6 +812,13 @@ void roundControllerTick(unsigned long currentMillis)
       return;
     }
 
+    // A queued reaction hit has a more precise timestamp than the button poll.
+    if (settings->mode == RoundMode::ReactionDrill && recordedHitCount > 0)
+    {
+      finishRound(recordedHits[0].splitTime, "Reaction Hit", currentMillis, 0);
+      return;
+    }
+
     if (startPressed)
     {
       unsigned long lastStop = getLastStopPlateTime();
@@ -830,26 +841,14 @@ void roundControllerTick(unsigned long currentMillis)
       return;
     }
 
-    if (settings->mode == RoundMode::ReactionDrill)
+    if (acceptedHits[0])
     {
-      // Reaction Drill: First hit on any target ends the drill immediately
-      if (recordedHitCount > 0)
-      {
-        finishRound(recordedHits[0].splitTime, "Reaction Hit", currentMillis, 0);
-        return;
-      }
-    }
-    else
-    {
-      if (acceptedHits[0])
-      {
-        unsigned long lastStop = getLastStopPlateTime();
-        unsigned long elapsed = currentMillis - startTime;
-        unsigned long finalTime = (lastStop > 0) ? lastStop : elapsed;
-        int missed = calculateMissedTargets();
-        finishRound(finalTime, "Stop Plate", currentMillis, missed);
-        return;
-      }
+      unsigned long lastStop = getLastStopPlateTime();
+      unsigned long elapsed = currentMillis - startTime;
+      unsigned long finalTime = (lastStop > 0) ? lastStop : elapsed;
+      int missed = calculateMissedTargets();
+      finishRound(finalTime, "Stop Plate", currentMillis, missed);
+      return;
     }
 
 
@@ -887,6 +886,20 @@ void roundControllerTick(unsigned long currentMillis)
   {
     screensaver.noteActivity(currentMillis);
     const bool review = roundModeAllowsResultReview(settings->mode);
+    if (confirmationFailed && !offlineBufferHasStorageError() && offlineBufferCanAccept())
+    {
+      // Restore review without submitting the pending result or hiding a discard warning.
+      confirmationFailed = false;
+      if (!gestures.reset.pending()) { updateFinishedDisplay(); }
+    }
+    if (resetPressed || gestures.reset.pending() || confirmationFailed)
+    {
+      // Neither an interrupted hold nor its release belongs to the next review action.
+      gestures.start = RoundPress{};
+      gestures.stop = RoundPress{};
+      btnStart->consumeCurrentPress();
+      btnStop->consumeCurrentPress();
+    }
     const PressAction reset = gestures.reset.update(currentMillis, resetPressed, btnReset->isDown(),
                                                     btnReset->wasReleased(), 1500, review);
     if (reset == PressAction::WarnDiscard)
@@ -931,8 +944,9 @@ void roundControllerTick(unsigned long currentMillis)
 
     // An uncertain commit may already contain this physical confirmation.
     // Keep its fields unchanged until recovery; explicit long Reset still discards RAM.
-    if (confirmationFailed && offlineBufferHasStorageError())
+    if (confirmationFailed)
     {
+      if (startPressed || stopPressed) { updateFinishedDisplay(); }
       return;
     }
 

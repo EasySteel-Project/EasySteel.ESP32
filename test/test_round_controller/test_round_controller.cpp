@@ -106,6 +106,125 @@ static void hit(int target, unsigned long time)
   onSensorHitIdx(target);
 }
 
+void test_reset_during_manual_stop_cooldown_never_confirms()
+{
+  startRun();
+  edge(stopButton, true);
+  const unsigned long stopped = g_mockMillis;
+  edge(stopButton, false);
+  edge(resetButton, true);
+  tick(stopped + 300);
+  tick(stopped + 640);
+  edge(resetButton, false);
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  TEST_ASSERT_TRUE(roundResultIsPending());
+}
+
+void test_stop_repress_during_cooldown_does_not_add_penalty()
+{
+  startRun();
+  edge(stopButton, true);
+  const unsigned long stopped = g_mockMillis;
+  edge(stopButton, false);
+  edge(stopButton, true);
+  tick(stopped + 300);
+  tick(stopped + 1500);
+  edge(stopButton, false);
+  TEST_ASSERT_EQUAL(roundControllerGetAutomaticMissCount(), roundControllerGetPenaltyCount());
+}
+
+void test_stop_during_discard_warning_cannot_leak_into_next_hold()
+{
+  const unsigned long began = startRun();
+  hit(0, began + 1000); tick(began + 1000);
+  edge(resetButton, true);
+  click(stopButton);
+  tick(g_mockMillis + 600);
+  edge(resetButton, false);
+  edge(stopButton, true);
+  tick(g_mockMillis + 1100);
+  edge(stopButton, false);
+  TEST_ASSERT_EQUAL(roundControllerGetAutomaticMissCount(), roundControllerGetPenaltyCount());
+}
+
+void test_storage_recovery_restores_result_and_penalty_display()
+{
+  const unsigned long began = startRun();
+  hit(0, began + 1000); tick(began + 1000);
+  testCommitAllowed = false;
+  click(resetButton);
+  testFinishedTime[0] = 0;
+  testCommitAllowed = true;
+  tick(g_mockMillis + 500);
+  TEST_ASSERT_TRUE(testFinishedTime[0] != 0);
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  TEST_ASSERT_TRUE(roundResultIsPending());
+  click(stopButton);
+  TEST_ASSERT_EQUAL(5, roundControllerGetPenaltyCount());
+  char expected[16];
+  snprintf(expected, sizeof(expected), i18n().timeValueFormat, 16UL, 0UL);
+  TEST_ASSERT_EQUAL_STRING(expected, testFinishedTime);
+}
+
+void test_reaction_hit_precedes_manual_stop_in_same_tick()
+{
+  const unsigned long began = startRun(2);
+  tick(began + 960);
+  g_mockPinState = LOW;
+  stopButton.update(g_mockMillis);
+  hit(1, began + 995);
+  stopButton.update(began + 1000);
+  tick(began + 1000);
+  TEST_ASSERT_EQUAL(995, roundControllerGetLastRoundTimeMs());
+}
+
+void test_reset_release_after_threshold_discards_without_intermediate_tick()
+{
+  const unsigned long began = startRun();
+  hit(0, began + 1000); tick(began + 1000);
+  edge(resetButton, true);
+  const unsigned long pressed = g_mockMillis;
+  tick(pressed + 600);
+  tick(pressed + 1490);
+  g_mockPinState = HIGH;
+  resetButton.update(pressed + 1510);
+  resetButton.update(pressed + 1550);
+  tick(pressed + 1550);
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+}
+
+void test_phone_restart_accepts_immediate_physical_stop()
+{
+  testServerConnected = false;
+  TEST_ASSERT_TRUE(remoteControlBeginPairing(g_mockMillis));
+  char token[REMOTE_SESSION_TOKEN_LENGTH + 1];
+  TEST_ASSERT_EQUAL(RemotePairResult::Success,
+    remoteControlPair(remoteControlGetPairingPin(), g_mockMillis, token, sizeof(token)));
+  const unsigned long began = startRun();
+  hit(0, began + 1000);
+  tick(began + 1000);
+  TEST_ASSERT_TRUE(remoteControlQueueCommand(RemoteControlAction::Start, 0,
+    g_mockMillis, FINISHED, roundControllerGetCountdownId()));
+  tick(g_mockMillis + 1);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+  click(stopButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+}
+
+void test_start_during_confirmation_cooldown_is_not_replayed()
+{
+  const unsigned long began = startRun();
+  hit(0, began + 1000); tick(began + 1000);
+  click(resetButton);
+  click(startButton);
+  tick(g_mockMillis + 400);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  click(startButton);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+}
+
 void test_review_gestures_cross_clock_rollover_without_double_confirmation()
 {
   RoundPress reset;
@@ -861,6 +980,14 @@ void test_prep_delay_shows_standby_badge_and_clicks_every_200ms()
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_reset_during_manual_stop_cooldown_never_confirms);
+  RUN_TEST(test_stop_repress_during_cooldown_does_not_add_penalty);
+  RUN_TEST(test_stop_during_discard_warning_cannot_leak_into_next_hold);
+  RUN_TEST(test_storage_recovery_restores_result_and_penalty_display);
+  RUN_TEST(test_reaction_hit_precedes_manual_stop_in_same_tick);
+  RUN_TEST(test_reset_release_after_threshold_discards_without_intermediate_tick);
+  RUN_TEST(test_phone_restart_accepts_immediate_physical_stop);
+  RUN_TEST(test_start_during_confirmation_cooldown_is_not_replayed);
   RUN_TEST(test_review_gestures_cross_clock_rollover_without_double_confirmation);
   RUN_TEST(test_standby_screensaver_respects_pending_delivery_and_consumes_wake_press);
   RUN_TEST(test_outbox_rejects_invalid_hit_bounds_before_persistence);

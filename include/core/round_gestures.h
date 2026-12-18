@@ -19,7 +19,8 @@ public:
     if (!active) { return PressAction::None; }
 
     const unsigned long elapsed = now - startedAt;
-    if (down && elapsed >= longPressMs)
+    // The first sample past the threshold may already be the release.
+    if ((down || released) && elapsed >= longPressMs)
     {
       active = false;
       return PressAction::Long;
