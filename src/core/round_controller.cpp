@@ -31,6 +31,7 @@ static unsigned long delayEndTime = 0;
 static unsigned long countdownId = 0;
 static unsigned long falseStartStartedAt = 0;
 static unsigned long randomDelayStartTime = 0;
+static bool preparing = false;
 static unsigned long lastPrepDispUpdate = 0;
 static unsigned long lastPrepClickTime = 0;
 
@@ -138,6 +139,7 @@ static void resetToStandby(bool keepDrill = false)
   currentRoundIsSoloTraining = false;
   confirmationFailed = false;
   randomDelayStartTime = 0;
+  preparing = false;
   lastPrepDispUpdate = 0;
   lastPrepClickTime = 0;
 
@@ -154,18 +156,6 @@ static void resetToStandby(bool keepDrill = false)
     renderStandbyScreen();
   }
   Serial.println("[ROUND] Reset to STANDBY");
-}
-
-static unsigned long getLastStopPlateTime()
-{
-  for (int i = recordedHitCount - 1; i >= 0; i--)
-  {
-    if (recordedHits[i].targetId == 0)
-    {
-      return recordedHits[i].splitTime;
-    }
-  }
-  return 0; // not hit
 }
 
 static bool isStopPlateHitLast()
@@ -279,20 +269,18 @@ static void startRound(unsigned long currentMillis)
   currentState = RUNNING;
   startTime = currentMillis;
   ledRedSet(true);
-  sensorIsrReset();
+  // Keep the armed sensor queue intact across the start signal.
   recordedHitCount = 0;
   memset(acceptedHits, 0, sizeof(acceptedHits));
   baseEndTime = 0;
   penaltyCount = 0;
   automaticMissCount = 0;
-  sensorIsrResetLastAnyHitTime();
 
   for (int i = 0; i < MAX_TARGETS; i++)
   {
     ledTargetSet(i, false);
   }
 
-  sensorIsrEnable(true);
   buzzerPlay(BuzzerPattern::Start, currentMillis);
   lastRunningDispUpdate = currentMillis;
   roundDisplay::showGo();
@@ -398,7 +386,7 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
   }
   if (chord) { return; }
 
-  if (startPressed)
+  if (startPressed && !btnStop->isDown() && !btnReset->isDown())
   {
     currentRoundIsSoloTraining = roundModeStartsPhoneTraining(
       settings->mode, remoteControlGetState() == RemoteControlState::Paired,
@@ -412,16 +400,9 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
     unsigned long randomDelayMs = esp_random() % (START_DELAY_MAX_MS - START_DELAY_MIN_MS) + START_DELAY_MIN_MS;
     unsigned long prepDelayMs = static_cast<unsigned long>(settings->preparationDelay) * 1000UL;
     countdownId = roundStateNextCountdownId(countdownId);
-    if (settings->preparationDelay > 0)
-    {
-      randomDelayStartTime = currentMillis + prepDelayMs;
-      delayEndTime = randomDelayStartTime + randomDelayMs;
-    }
-    else
-    {
-      randomDelayStartTime = 0;
-      delayEndTime = currentMillis + randomDelayMs;
-    }
+    preparing = prepDelayMs != 0;
+    randomDelayStartTime = currentMillis + prepDelayMs;
+    delayEndTime = randomDelayStartTime + randomDelayMs;
     lastPrepDispUpdate = currentMillis;
     Serial.print("[BTN] Start pressed. Total delay: ");
     Serial.print(prepDelayMs + randomDelayMs);
@@ -432,9 +413,9 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
     Serial.println(" ms)...");
 
     ledRedSet(true);
-    sensorIsrReset();
+    const int activeTargets = settings->mode == RoundMode::ReactionDrill ? MAX_TARGETS : settings->targetCount;
+    sensorIsrReset(activeTargets, currentMillis, prepDelayMs);
     sensorIsrEnable(true);
-    sensorIsrSetRunning(true);
     currentState = DELAY;
     if (settings->preparationDelay > 0)
     {
@@ -648,8 +629,8 @@ void roundControllerTick(unsigned long currentMillis)
       if (currentState == FINISHED)
       {
         if (!roundModeUsesLocalResult(settings->mode, currentRoundIsSoloTraining)) { return; }
-        resetToStandby();
         sendRoundEvent("reset", -1, 0);
+        resetToStandby();
         inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
         return;
       }
@@ -663,8 +644,8 @@ void roundControllerTick(unsigned long currentMillis)
 
   if (resetPressed && roundStateAllowsImmediateReset(currentState))
   {
-    resetToStandby();
     sendRoundEvent("reset", -1, 0);
+    resetToStandby();
     Serial.println("[BTN] Reset pressed during active round");
     inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
     return;
@@ -682,11 +663,11 @@ void roundControllerTick(unsigned long currentMillis)
     // Do not clear the outbox, context or button state (including menu chords).
     if (resetPressed)
     {
+      sendRoundEvent("reset", -1, 0);
       if (settings->mode == RoundMode::ReactionDrill)
       {
         resetToStandby();
       }
-      sendRoundEvent("reset", -1, 0);
     }
     if (screensaver.tick(currentMillis, settings->screensaverTimeout,
           isMatchRound() && (offlineBufferGetCount() != 0 || offlineBufferHasStorageError()),
@@ -695,7 +676,7 @@ void roundControllerTick(unsigned long currentMillis)
       return;
     }
 
-    handleStandbyInput(currentMillis, startPressed);
+    handleStandbyInput(currentMillis, startPressed && !stopPressed && !resetPressed);
 
     {
       static unsigned long lastStandbyRefreshMs = 0;
@@ -727,25 +708,17 @@ void roundControllerTick(unsigned long currentMillis)
     // Abort countdown on Stop button (Red) or Reset button (Black)
     if (stopPressed || resetPressed)
     {
-      sensorIsrDisable();
+      sendRoundEvent("reset", -1, 0);
       resetToStandby();
       buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
-      sendRoundEvent("reset", -1, 0);
       Serial.println("[DELAY] Countdown aborted by button press");
       inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
       return;
     }
 
-    uint32_t prepRemainingMs = roundStateGetPrepDelayRemainingMs(currentState, randomDelayStartTime, currentMillis);
+    const uint32_t prepRemainingMs = roundControllerGetPrepDelayRemainingMs(currentMillis);
     if (prepRemainingMs > 0)
     {
-      int discardedTarget = -1;
-      unsigned long discardedTime = 0;
-      while (sensorIsrPopNextHit(discardedTarget, discardedTime))
-      {
-        // Spurious hits discarded during preparation delay
-      }
-
       if (currentMillis - lastPrepClickTime >= PREP_DELAY_CLICK_INTERVAL_MS)
       {
         lastPrepClickTime = currentMillis;
@@ -761,10 +734,9 @@ void roundControllerTick(unsigned long currentMillis)
     }
     else
     {
-      if (randomDelayStartTime != 0)
+      if (preparing)
       {
-        sensorIsrReset();
-        randomDelayStartTime = 0;
+        preparing = false;
         roundDisplay::showPreparation(0);
       }
 
@@ -800,6 +772,7 @@ void roundControllerTick(unsigned long currentMillis)
     break;
 
   case RUNNING:
+  {
     screensaver.noteActivity(currentMillis);
     processHits();
 
@@ -819,68 +792,36 @@ void roundControllerTick(unsigned long currentMillis)
       return;
     }
 
-    if (startPressed)
+    if (isStopPlateHitLast())
     {
-      unsigned long lastStop = getLastStopPlateTime();
-      unsigned long elapsed = currentMillis - startTime;
-      unsigned long finalTime = (lastStop > 0) ? lastStop : elapsed;
-      int missed = calculateMissedTargets();
-      finishRound(finalTime, "Green Button", currentMillis, missed);
+      // Zero is a valid split when the hit and start fall in the same millisecond.
+      finishRound(recordedHits[recordedHitCount - 1].splitTime, "Stop Plate", currentMillis, calculateMissedTargets());
+      if (startPressed || stopPressed) { inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS; }
+      return;
+    }
+
+    const unsigned long elapsed = currentMillis - startTime;
+    if (startPressed || stopPressed)
+    {
+      finishRound(elapsed, startPressed ? "Green Button" : "Red Button", currentMillis, calculateMissedTargets());
       inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
       return;
     }
 
-    if (stopPressed)
+    if (elapsed >= ROUND_TIMEOUT_MS)
     {
-      unsigned long lastStop = getLastStopPlateTime();
-      unsigned long elapsed = currentMillis - startTime;
-      unsigned long finalTime = (lastStop > 0) ? lastStop : elapsed;
-      int missed = calculateMissedTargets();
-      finishRound(finalTime, "Red Button", currentMillis, missed);
-      inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
-      return;
-    }
-
-    if (acceptedHits[0])
-    {
-      unsigned long lastStop = getLastStopPlateTime();
-      unsigned long elapsed = currentMillis - startTime;
-      unsigned long finalTime = (lastStop > 0) ? lastStop : elapsed;
-      int missed = calculateMissedTargets();
-      finishRound(finalTime, "Stop Plate", currentMillis, missed);
-      return;
-    }
-
-
-    if (currentMillis - startTime >= ROUND_TIMEOUT_MS)
-    {
-      unsigned long lastStop = getLastStopPlateTime();
-      unsigned long finalTime = (lastStop > 0) ? lastStop : ROUND_TIMEOUT_MS;
-      int missed = calculateMissedTargets();
-      finishRound(finalTime, "Timeout", currentMillis, missed);
+      finishRound(ROUND_TIMEOUT_MS, "Timeout", currentMillis, calculateMissedTargets());
       return;
     }
 
     if (currentMillis - lastRunningDispUpdate >= 100)
     {
       lastRunningDispUpdate = currentMillis;
-      unsigned long elapsed = currentMillis - startTime;
       float progress = (float)elapsed / (float)ROUND_TIMEOUT_MS;
-
-      unsigned long dispTimeMs = elapsed;
-      if (isStopPlateHitLast())
-      {
-        unsigned long lastStop = getLastStopPlateTime();
-        if (lastStop > 0)
-        {
-          dispTimeMs = lastStop;
-        }
-      }
-
-      roundDisplay::showRunning(dispTimeMs, progress, acceptedHits, settings->targetCount);
+      roundDisplay::showRunning(elapsed, progress, acceptedHits, settings->targetCount);
     }
     break;
-
+  }
 
   case FINISHED:
   {
@@ -908,8 +849,8 @@ void roundControllerTick(unsigned long currentMillis)
     }
     if (reset == PressAction::Long)
     {
-      resetToStandby();
       sendRoundEvent("reset", -1, 0);
+      resetToStandby();
       buzzerPlay(BuzzerPattern::Confirm, currentMillis);
       Serial.println("[BTN] Reset button held (Long Press) - Round Reset");
       inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
@@ -1016,11 +957,7 @@ unsigned long roundControllerGetElapsedMs(unsigned long currentMillis)
   {
     if (isStopPlateHitLast())
     {
-      unsigned long lastStop = getLastStopPlateTime();
-      if (lastStop > 0)
-      {
-        return lastStop;
-      }
+      return recordedHits[recordedHitCount - 1].splitTime;
     }
     return static_cast<long>(currentMillis - startTime) >= 0 ? (currentMillis - startTime) : 0;
   }
@@ -1071,7 +1008,7 @@ bool roundControllerSetPreparationDelay(int seconds)
 
 unsigned long roundControllerGetPrepDelayRemainingMs(unsigned long currentMillis)
 {
-  if (currentState != DELAY || randomDelayStartTime == 0)
+  if (currentState != DELAY || !preparing)
   {
     return 0;
   }

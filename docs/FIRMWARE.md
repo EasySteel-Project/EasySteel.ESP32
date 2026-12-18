@@ -73,7 +73,7 @@ stateDiagram-v2
 
 - Displays device / stage name, active round mode, ready status, and last round / reaction time. Network and IP diagnostics are available via the menu (**Menu → Network** / **Menu → Info**).
 - The controller selects when to redraw and passes the current values to the renderer. The renderer formats text in fixed-size buffers. Physical confirmation, discard, and result submission stay in the controller.
-- Start initiates a random countdown delay between 1.0 and 4.0 seconds.
+- Start initiates a random countdown delay between 1.0 and 4.0 seconds. A simultaneous or held Stop or Reset takes priority over Start.
 - A paired Solo Training phone may select the round mode or request Start. Start from `FINISHED` discards the pending official result and immediately begins the next local training run.
 - Holding Stop and Reset together for 1.5 seconds opens the configuration menu (Target count, Round mode, Preparation delay, Screensaver timeout, Language).
 - The screensaver dims the OLED after inactivity without disconnecting Wi-Fi or TCP.
@@ -83,8 +83,8 @@ stateDiagram-v2
 - Total delay comprises an optional configurable **Preparation Delay** (0–30 s, default disabled/0 s) followed by the standard random standby window (1.0–4.0 s).
 - Standby shows the configured preparation time as `+Ns` when enabled. The buzzer clicks at the beginning of preparation and then at 200 ms intervals. No further clicks are scheduled during the random window.
 - During the Preparation Delay, the device display and phone dashboard count down remaining seconds ("Start in X s..."), and spurious target vibrations or movement are cleanly discarded so the shooter can assume the "Ready" position without risk of a false start.
-- When the preparation countdown reaches 0, the target sensors are cleanly reset and armed for the random standby window ("STANDBY / Wait for beep...").
-- Any sensor hit before the start beep triggers `FALSE_START`, plays an alert tone, and shows `FALSE START` on the display.
+- The ISR ignores preparation signals before applying debounce. The random standby window begins at the scheduled end of preparation, even if the display updates later.
+- A hit on an active sensor during the random standby window triggers `FALSE_START`, plays an alert tone, and shows `FALSE START` on the display.
 - After 1.2 seconds, the device returns automatically to `STANDBY`.
 - Pressing Stop or Reset aborts the countdown; Reset also immediately terminates the false-start screen.
 
@@ -148,11 +148,11 @@ Sensor index `0` is always the Stop Plate. With a target count of `5`, indices `
 
 All five target sensors are driven by hardware `RISING` interrupts. The ISR performs strictly bounded, time-critical tasks in IRAM:
 
-1. Validate round state and target index.
+1. Validate round state, active target range and preparation time. Competition uses configured targets. Reaction Drill and hardware tests use all five sensors.
 2. Ignore duplicate intermediate target hits outside test mode.
 3. Apply 50 ms per-target debouncing.
 4. Apply 25 ms global crosstalk lockout across all sensors.
-5. Push target index and `millis()` timestamp into a static 16-entry lock-free FIFO queue.
+5. Push the target index and `millis()` timestamp into a static 16-entry FIFO queue protected by a critical section. A timestamp or split of zero is valid.
 
 The main loop drains events chronologically and handles LEDs, buzzer patterns, display updates, scoring, and TCP serialization. Buffer overflow, dropped hits, and queue access are handled deterministically; display, logging, and networking never run in the ISR.
 

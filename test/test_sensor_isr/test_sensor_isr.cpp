@@ -136,6 +136,24 @@ void test_queue_preserves_chronological_hit_order(void) {
     TEST_ASSERT_EQUAL_UINT32(160, hitTime);
 }
 
+void test_zero_timestamp_is_a_real_hit_for_both_debounce_windows(void)
+{
+    sensorIsrEnable(true);
+    g_mockMillis = 0;
+    onSensorHitIdx(0);
+    TEST_ASSERT_TRUE(sensorIsrWasHit(0));
+    g_mockMillis = 20;
+    onSensorHitIdx(1);
+    TEST_ASSERT_FALSE(sensorIsrWasHit(1));
+    g_mockMillis = 40;
+    onSensorHitIdx(0);
+    int target = -1;
+    unsigned long time = 1;
+    TEST_ASSERT_TRUE(sensorIsrPopNextHit(target, time));
+    TEST_ASSERT_EQUAL(0, time);
+    TEST_ASSERT_FALSE(sensorIsrPopNextHit(target, time));
+}
+
 void test_sensor_pins_mapping_order(void) {
     TEST_ASSERT_EQUAL_INT(5, MAX_TARGETS);
     TEST_ASSERT_EQUAL_INT(32, SENSOR_PINS[0]); // Stop Plate (Port 1)
@@ -148,6 +166,7 @@ void test_sensor_pins_mapping_order(void) {
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_interrupt_registration_is_idempotent_and_disable_before_enable_is_safe);
+    RUN_TEST(test_zero_timestamp_is_a_real_hit_for_both_debounce_windows);
     RUN_TEST(test_sensor_pins_mapping_order);
     RUN_TEST(test_isr_ignored_when_not_running);
     RUN_TEST(test_isr_valid_hit_when_running);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Arduino.h>
+#include "domain_limits.h"
 
 struct HitEvent
 {
@@ -14,8 +15,8 @@ void sensorIsrEnable(bool isRunning);
 /// Disable GPIO sensor interrupts.
 void sensorIsrDisable();
 
-/// Reset sensor hit state and clear hit queue.
-void sensorIsrReset();
+/// Clear the queue and ignore preparation noise before it can affect debounce.
+void sensorIsrReset(int targetCount = MAX_TARGETS, unsigned long prepStart = 0, unsigned long prepDuration = 0);
 
 /// Returns true if target with index i was hit in current run.
 bool sensorIsrWasHit(int targetIndex);

@@ -11,6 +11,10 @@ static volatile bool isTestModeState = false;
 static volatile bool targetHit[MAX_TARGETS] = {};
 static volatile unsigned long lastTrigger[MAX_TARGETS] = {};
 static volatile unsigned long lastAnyHitTime = 0;
+static volatile bool hasPreviousHit = false;
+static volatile int activeTargetCount = MAX_TARGETS;
+static volatile unsigned long preparationStart = 0;
+static volatile unsigned long preparationDuration = 0;
 
 static constexpr uint8_t HIT_QUEUE_CAPACITY = 16;
 static volatile HitEvent hitQueue[HIT_QUEUE_CAPACITY] = {};
@@ -52,9 +56,11 @@ static void IRAM_ATTR onSensorHitIdx(int i)
   HIT_QUEUE_ISR_LOCK();
 
   // Recheck all shared state while holding the queue lock because reset may run concurrently.
-  if (!isRunningState || (!isTestModeState && i != 0 && targetHit[i]) ||
-      now - lastTrigger[i] <= SENSOR_DEBOUNCE_DELAY_MS ||
-      now - lastAnyHitTime <= GLOBAL_CROSSTALK_LIMIT_MS)
+  if (!isRunningState || i >= activeTargetCount ||
+      now - preparationStart < preparationDuration ||
+      (!isTestModeState && i != 0 && targetHit[i]) ||
+      (targetHit[i] && now - lastTrigger[i] <= SENSOR_DEBOUNCE_DELAY_MS) ||
+      (hasPreviousHit && now - lastAnyHitTime <= GLOBAL_CROSSTALK_LIMIT_MS))
   {
     HIT_QUEUE_ISR_UNLOCK();
     return;
@@ -69,6 +75,7 @@ static void IRAM_ATTR onSensorHitIdx(int i)
 
   lastTrigger[i] = now;
   lastAnyHitTime = now;
+  hasPreviousHit = true;
   targetHit[i] = true;
   hitQueue[hitQueueHead].targetIndex = i;
   hitQueue[hitQueueHead].time = now;
@@ -129,9 +136,14 @@ void sensorIsrSetTestMode(bool isTest)
 }
 
 // Reset target status variables at start of round
-void sensorIsrReset()
+void sensorIsrReset(int targetCount, unsigned long prepStart, unsigned long prepDuration)
 {
   HIT_QUEUE_LOCK();
+  activeTargetCount = targetCount;
+  preparationStart = prepStart;
+  preparationDuration = prepDuration;
+  hasPreviousHit = false;
+  lastAnyHitTime = 0;
   for (int i = 0; i < MAX_TARGETS; i++)
   {
     targetHit[i] = false;
@@ -186,6 +198,7 @@ unsigned long sensorIsrGetLastAnyHitTime()
 void sensorIsrResetLastAnyHitTime()
 {
   HIT_QUEUE_LOCK();
+  hasPreviousHit = false;
   lastAnyHitTime = 0;
   HIT_QUEUE_UNLOCK();
 }

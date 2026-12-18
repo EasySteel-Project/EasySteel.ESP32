@@ -225,6 +225,137 @@ void test_start_during_confirmation_cooldown_is_not_replayed()
   TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
 }
 
+void test_prep_noise_cannot_mask_false_start_before_next_tick()
+{
+  TEST_ASSERT_TRUE(roundControllerSetPreparationDelay(1));
+  const unsigned long at = g_mockMillis + 40;
+  click(startButton);
+  hit(1, at + 990);
+  tick(at + 997);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+  hit(1, at + 1001);
+  tick(at + 1004);
+  TEST_ASSERT_EQUAL(FALSE_START, roundControllerGetState());
+}
+
+void test_false_start_after_half_clock_range_with_and_without_prep()
+{
+  tick(0x90000000UL);
+  for (int prep = 0; prep <= 1; ++prep)
+  {
+    TEST_ASSERT_TRUE(roundControllerSetRoundMode(0));
+    TEST_ASSERT_TRUE(roundControllerSetPreparationDelay(prep));
+    const unsigned long at = g_mockMillis + 40;
+    click(startButton);
+    if (prep) { tick(at + 1000); }
+    hit(2, at + prep * 1000UL + 200);
+    tick(g_mockMillis);
+    TEST_ASSERT_EQUAL(FALSE_START, roundControllerGetState());
+    tick(g_mockMillis + 1600);
+    TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+    tick(g_mockMillis + 400);
+  }
+}
+
+void test_preparation_can_end_at_clock_zero()
+{
+  tick(ULONG_MAX - 1039UL);
+  TEST_ASSERT_TRUE(roundControllerSetRoundMode(0));
+  TEST_ASSERT_TRUE(roundControllerSetPreparationDelay(1));
+  click(startButton);
+  TEST_ASSERT_EQUAL(500, roundControllerGetPrepDelayRemainingMs(ULONG_MAX - 499UL));
+  hit(1, ULONG_MAX - 10UL);
+  tick(0);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+  hit(1, 1);
+  tick(2);
+  TEST_ASSERT_EQUAL(FALSE_START, roundControllerGetState());
+}
+
+void test_inactive_target_cannot_suppress_stop_plate()
+{
+  roundSettings.targetCount = 3;
+  const unsigned long began = startRun();
+  hit(4, began + 700);
+  hit(0, began + 720);
+  tick(began + 725);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  click(resetButton);
+  TEST_ASSERT_EQUAL(720, testRawTime);
+  TEST_ASSERT_EQUAL(2, testMissCount);
+}
+
+void test_drill_accepts_all_sensors_even_with_reduced_competition_targets()
+{
+  roundSettings.targetCount = 3;
+  const unsigned long began = startRun(2);
+  hit(4, began + 700);
+  tick(began + 725);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_EQUAL(700, roundControllerGetLastRoundTimeMs());
+}
+
+void test_stop_plate_at_start_timestamp_preserves_zero_split()
+{
+  const unsigned long began = startRun();
+  hit(0, began);
+  tick(began + 17);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(1, testCommitCount);
+  TEST_ASSERT_EQUAL(0, testRawTime);
+  TEST_ASSERT_EQUAL(12000, testFinalTime);
+}
+
+void test_first_hit_after_rollover_has_no_phantom_debounce()
+{
+  tick(ULONG_MAX - 6000UL);
+  const unsigned long began = startRun();
+  hit(0, 0);
+  tick(5);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  click(resetButton);
+  TEST_ASSERT_EQUAL(0UL - began, testRawTime);
+}
+
+void test_drill_abort_does_not_publish_competition_reset()
+{
+  startRun(2);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, testResetEventCount);
+  tick(g_mockMillis + 400);
+  TEST_ASSERT_TRUE(roundControllerSetRoundMode(2));
+  click(startButton);
+  click(stopButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, testResetEventCount);
+  tick(g_mockMillis + 400);
+  startRun();
+  click(resetButton);
+  TEST_ASSERT_EQUAL(1, testResetEventCount);
+}
+
+void test_stop_or_reset_overrides_simultaneous_start()
+{
+  Button* cancelButtons[] = {&stopButton, &resetButton};
+  for (Button* cancel : cancelButtons)
+  {
+    g_mockPinState = LOW;
+    startButton.update(g_mockMillis);
+    cancel->update(g_mockMillis);
+    g_mockMillis += 40;
+    startButton.update(g_mockMillis);
+    cancel->update(g_mockMillis);
+    tick(g_mockMillis);
+    TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+    edge(startButton, false);
+    edge(*cancel, false);
+  }
+  TEST_ASSERT_EQUAL(0, testRoundEventCount);
+  click(startButton);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+}
+
 void test_review_gestures_cross_clock_rollover_without_double_confirmation()
 {
   RoundPress reset;
@@ -988,6 +1119,15 @@ int main()
   RUN_TEST(test_reset_release_after_threshold_discards_without_intermediate_tick);
   RUN_TEST(test_phone_restart_accepts_immediate_physical_stop);
   RUN_TEST(test_start_during_confirmation_cooldown_is_not_replayed);
+  RUN_TEST(test_prep_noise_cannot_mask_false_start_before_next_tick);
+  RUN_TEST(test_false_start_after_half_clock_range_with_and_without_prep);
+  RUN_TEST(test_preparation_can_end_at_clock_zero);
+  RUN_TEST(test_inactive_target_cannot_suppress_stop_plate);
+  RUN_TEST(test_drill_accepts_all_sensors_even_with_reduced_competition_targets);
+  RUN_TEST(test_stop_plate_at_start_timestamp_preserves_zero_split);
+  RUN_TEST(test_first_hit_after_rollover_has_no_phantom_debounce);
+  RUN_TEST(test_drill_abort_does_not_publish_competition_reset);
+  RUN_TEST(test_stop_or_reset_overrides_simultaneous_start);
   RUN_TEST(test_review_gestures_cross_clock_rollover_without_double_confirmation);
   RUN_TEST(test_standby_screensaver_respects_pending_delivery_and_consumes_wake_press);
   RUN_TEST(test_outbox_rejects_invalid_hit_bounds_before_persistence);
