@@ -43,9 +43,11 @@ void displayUpdateSplitDetail(int hitIndex, int totalHits, int targetId, const c
 void displayUpdateReaction(const char *timeStr, int hitTarget) {}
 void displayShowStartupAnimation() {}
 int testMenuRenderCount = 0;
+int testMenuSelectedIndex = -1;
 void displayUpdateMenuList(const char *headerTitle, const char *const *items, int itemCount, int selectedIndex, const char *footer)
 {
   testMenuRenderCount++;
+  testMenuSelectedIndex = selectedIndex;
 }
 void displayUpdateValueEdit(const char *categoryTitle, const char *paramName, const char *valueStr, const char *hint, const char *footer) {}
 char testConfirmationTitle[64] = {};
@@ -60,7 +62,13 @@ void displayUpdateConfirmation(const char *title, const char *line1, const char 
   strncpy(testConfirmationFooter, footer ? footer : "", sizeof(testConfirmationFooter) - 1);
 }
 void displayUpdateSensorMatrix(const bool hitTargets[5], int lastHitIndex) {}
-void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceName, const char *ip, const char *mac, unsigned long uptimeSec) {}
+int testInfoRenderCount = 0;
+unsigned long testInfoUptime = 0;
+void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceName, const char *ip, const char *mac, unsigned long uptimeSec)
+{
+  testInfoRenderCount++;
+  testInfoUptime = uptimeSec;
+}
 void displayScreensaverTick(unsigned long currentMillis, const char *deviceName, bool isConnected) { testScreensaverTickCount++; }
 void displayExitScreensaver() { testScreensaverExitCount++; }
 

@@ -122,7 +122,7 @@ static void stopRunningTest()
   }
 }
 
-static void menuUpdateDisplay(const RoundSettings& settings)
+static void menuUpdateDisplay(const RoundSettings& settings, unsigned long uptimeSec)
 {
   switch (currentState)
   {
@@ -343,7 +343,6 @@ static void menuUpdateDisplay(const RoundSettings& settings)
 
   case MENU_STATE_INFO:
   {
-    unsigned long uptimeSec = millis() / 1000;
     displayUpdateDeviceInfo(STR_FIRMWARE_VER, networkGetDeviceName().c_str(), networkGetLocalIP().c_str(), WiFi.macAddress().c_str(), uptimeSec);
     break;
   }
@@ -354,6 +353,29 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
 {
   if (!menuActive)
     return false;
+
+  bool displayNeedsUpdate = entryRedrawPending;
+  entryRedrawPending = false;
+
+  if (currentState == MENU_STATE_REMOTE_PAIRING)
+  {
+    RemoteControlState remoteState = remoteControlGetState();
+    if (remoteState == RemoteControlState::Paired)
+    {
+      buzzerPlay(BuzzerPattern::Confirm, currentMillis);
+      menuActive = false;
+      return false;
+    }
+    if (remoteState != RemoteControlState::Pairing)
+    {
+      // Inputs from the pairing screen must not act on the main menu.
+      btnStart->consumeCurrentPress();
+      btnStop->consumeCurrentPress();
+      btnReset->consumeCurrentPress();
+      currentState = MENU_STATE_MAIN_CAT;
+      displayNeedsUpdate = true;
+    }
+  }
 
   bool startPressed = btnStart->wasPressed();
   bool stopPressed = btnStop->wasPressed();
@@ -380,25 +402,6 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
     if (!resetWasHeldLong)
     {
       resetShortPress = true;
-    }
-  }
-
-  bool displayNeedsUpdate = entryRedrawPending;
-  entryRedrawPending = false;
-
-  if (currentState == MENU_STATE_REMOTE_PAIRING)
-  {
-    RemoteControlState remoteState = remoteControlGetState();
-    if (remoteState == RemoteControlState::Paired)
-    {
-      buzzerPlay(BuzzerPattern::Confirm, currentMillis);
-      menuActive = false;
-      return false;
-    }
-    if (remoteState != RemoteControlState::Pairing)
-    {
-      currentState = MENU_STATE_MAIN_CAT;
-      displayNeedsUpdate = true;
     }
   }
 
@@ -751,6 +754,15 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
       }
       break;
 
+    case MENU_STATE_DEVICE_PASSWORD:
+      if (resetShortPress)
+      {
+        buzzerPlay(BuzzerPattern::MenuClick, currentMillis);
+        currentState = MENU_STATE_NET_MENU;
+        displayNeedsUpdate = true;
+      }
+      break;
+
     case MENU_STATE_WIFI_RESET_CONFIRM:
       if (startPressed) // JA
       {
@@ -918,8 +930,11 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
   static int lastTestSelect = -1;
   static int lastTargetCount = -1;
   static int lastScreensaverTimeout = -1;
+  static unsigned long lastInfoSecond = 0;
+  const unsigned long uptimeSec = currentMillis / 1000UL;
 
   if (displayNeedsUpdate || currentState != lastState ||
+      (currentState == MENU_STATE_INFO && uptimeSec != lastInfoSecond) ||
       (currentState == MENU_STATE_MAIN_CAT && mainCatIndex != lastMainCat) ||
       (currentState == MENU_STATE_TARGET_MENU && targetSubIndex != lastTargetSub) ||
       (currentState == MENU_STATE_TARGET_COUNT_EDIT && settings.targetCount != lastTargetCount) ||
@@ -934,7 +949,8 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
     lastScreensaverTimeout = settings.screensaverTimeout;
     lastNetItem = netItemIndex;
     lastTestSelect = testSelectIndex;
-    menuUpdateDisplay(settings);
+    lastInfoSecond = uptimeSec;
+    menuUpdateDisplay(settings, uptimeSec);
   }
 
 

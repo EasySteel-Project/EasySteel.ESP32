@@ -20,6 +20,8 @@ extern int testResetEventCount, testRoundEventCount;
 extern int testStandbyRenderCount, testStandbyPrepDelaySec, testScreensaverTickCount, testScreensaverExitCount;
 extern int testBuzzerHighCount;
 extern int testMenuRenderCount;
+extern int testMenuSelectedIndex, testInfoRenderCount;
+extern unsigned long testInfoUptime;
 extern unsigned long testRawTime, testFinalTime;
 extern size_t testOutboxCount;
 extern char testStandbyOutboxStatus[24], testFinishedTime[16], testSplitTime[16], testSplitDelta[16];
@@ -69,6 +71,9 @@ void setUp()
   testRoundEventCount = 0;
   testStandbyRenderCount = 0;
   testMenuRenderCount = 0;
+  testMenuSelectedIndex = -1;
+  testInfoRenderCount = 0;
+  testInfoUptime = 0;
   testStandbyPrepDelaySec = -1;
   testScreensaverTickCount = 0;
   testScreensaverExitCount = 0;
@@ -579,12 +584,61 @@ void test_releasing_discard_warning_keeps_result_and_allows_confirmation()
   TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
 }
 
-static void enterSettings()
+static void openMainMenuItem(int index)
 {
   edge(stopButton, true); edge(resetButton, true);
   tick(g_mockMillis + 1600);
   edge(stopButton, false); edge(resetButton, false);
-  click(stopButton); click(resetButton);
+  for (int i = 0; i < index; ++i) { click(stopButton); }
+  click(resetButton);
+}
+
+static void enterSettings()
+{
+  openMainMenuItem(1);
+}
+
+void test_password_short_reset_returns_to_same_network_item()
+{
+  openMainMenuItem(3);
+  click(startButton);
+  click(startButton);
+  click(resetButton);
+  TEST_ASSERT_EQUAL_STRING(i18nWeb().webPassword, testConfirmationTitle);
+  const int renders = testMenuRenderCount;
+  click(resetButton);
+  TEST_ASSERT_EQUAL(renders + 1, testMenuRenderCount);
+  TEST_ASSERT_EQUAL(11, testMenuSelectedIndex);
+}
+
+void test_pairing_timeout_consumes_reset_until_release()
+{
+  openMainMenuItem(2);
+  TEST_ASSERT_EQUAL(RemoteControlState::Pairing, remoteControlGetState());
+  const unsigned long deadline = g_mockMillis + REMOTE_PAIRING_TIMEOUT_MS;
+  tick(deadline - 100);
+  edge(resetButton, true);
+  remoteControlTick(deadline);
+  tick(deadline);
+  edge(resetButton, false);
+  TEST_ASSERT_EQUAL(RemoteControlState::Disabled, remoteControlGetState());
+  TEST_ASSERT_EQUAL(2, testMenuSelectedIndex);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(RemoteControlState::Pairing, remoteControlGetState());
+}
+
+void test_info_refreshes_once_per_displayed_second_only_while_open()
+{
+  openMainMenuItem(6);
+  const unsigned long seconds = g_mockMillis / 1000;
+  TEST_ASSERT_EQUAL(seconds, testInfoUptime);
+  tick((seconds + 1) * 1000 - 1);
+  TEST_ASSERT_EQUAL(1, testInfoRenderCount);
+  tick(g_mockMillis + 1);
+  TEST_ASSERT_EQUAL(seconds + 1, testInfoUptime);
+  click(resetButton);
+  tick(g_mockMillis + 2000);
+  TEST_ASSERT_EQUAL(2, testInfoRenderCount);
 }
 
 static void holdReset()
@@ -803,6 +857,9 @@ int main()
   RUN_TEST(test_competition_freezes_first_stop_and_excludes_later_hits);
   RUN_TEST(test_false_start_preserves_drill_until_manual_reset);
   RUN_TEST(test_reaction_drill_is_local_repeats_and_returns_to_competition);
+  RUN_TEST(test_password_short_reset_returns_to_same_network_item);
+  RUN_TEST(test_pairing_timeout_consumes_reset_until_release);
+  RUN_TEST(test_info_refreshes_once_per_displayed_second_only_while_open);
   RUN_TEST(test_menu_redraws_on_reentry_before_releasing_the_chord);
   RUN_TEST(test_drill_entry_is_first_menu_action_and_reset_exits_standby);
   RUN_TEST(test_paired_phone_can_exit_idle_drill_without_starting_a_round);
