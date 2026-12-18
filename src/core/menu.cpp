@@ -38,6 +38,7 @@ enum MenuState
 };
 
 static bool menuActive = false;
+static bool entryRedrawPending = false;
 static MenuState currentState = MENU_STATE_MAIN_CAT;
 
 // Selection indices
@@ -103,6 +104,8 @@ void menuEnter(unsigned long currentMillis)
   btnReset->consumeCurrentPress();
   resetWasHeldLong = false;
   menuActive = true;
+  // Standby replaced the previous menu image even if the selection is unchanged.
+  entryRedrawPending = true;
   currentState = MENU_STATE_MAIN_CAT;
   mainCatIndex = 0;
   targetSubIndex = 0;
@@ -441,7 +444,8 @@ bool menuTick(unsigned long currentMillis)
     }
   }
 
-  bool displayNeedsUpdate = false;
+  bool displayNeedsUpdate = entryRedrawPending;
+  entryRedrawPending = false;
 
   if (currentState == MENU_STATE_REMOTE_PAIRING)
   {
