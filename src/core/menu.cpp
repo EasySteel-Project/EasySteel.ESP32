@@ -930,11 +930,12 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
   static int lastTestSelect = -1;
   static int lastTargetCount = -1;
   static int lastScreensaverTimeout = -1;
-  static unsigned long lastInfoSecond = 0;
+  static unsigned long lastRenderSecond = 0;
   const unsigned long uptimeSec = currentMillis / 1000UL;
+  const bool refreshEachSecond = currentState == MENU_STATE_INFO || currentState == MENU_STATE_NET_MENU;
 
   if (displayNeedsUpdate || currentState != lastState ||
-      (currentState == MENU_STATE_INFO && uptimeSec != lastInfoSecond) ||
+      (refreshEachSecond && uptimeSec != lastRenderSecond) ||
       (currentState == MENU_STATE_MAIN_CAT && mainCatIndex != lastMainCat) ||
       (currentState == MENU_STATE_TARGET_MENU && targetSubIndex != lastTargetSub) ||
       (currentState == MENU_STATE_TARGET_COUNT_EDIT && settings.targetCount != lastTargetCount) ||
@@ -949,7 +950,7 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
     lastScreensaverTimeout = settings.screensaverTimeout;
     lastNetItem = netItemIndex;
     lastTestSelect = testSelectIndex;
-    lastInfoSecond = uptimeSec;
+    lastRenderSecond = uptimeSec;
     menuUpdateDisplay(settings, uptimeSec);
   }
 

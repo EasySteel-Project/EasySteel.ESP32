@@ -20,6 +20,8 @@ extern int testResetEventCount, testRoundEventCount;
 extern int testStandbyRenderCount, testStandbyPrepDelaySec, testScreensaverTickCount, testScreensaverExitCount;
 extern int testBuzzerHighCount;
 extern int testMenuRenderCount;
+extern char testMenuFirstItem[64];
+extern bool testWiFiConnected;
 extern int testMenuSelectedIndex, testInfoRenderCount;
 extern unsigned long testInfoUptime;
 extern unsigned long testRawTime, testFinalTime;
@@ -71,6 +73,8 @@ void setUp()
   testRoundEventCount = 0;
   testStandbyRenderCount = 0;
   testMenuRenderCount = 0;
+  testMenuFirstItem[0] = '\0';
+  testWiFiConnected = true;
   testMenuSelectedIndex = -1;
   testInfoRenderCount = 0;
   testInfoUptime = 0;
@@ -627,6 +631,26 @@ void test_pairing_timeout_consumes_reset_until_release()
   TEST_ASSERT_EQUAL(RemoteControlState::Pairing, remoteControlGetState());
 }
 
+void test_network_menu_refreshes_wifi_status_without_moving_selection()
+{
+  openMainMenuItem(3);
+  TEST_ASSERT_NOT_NULL(strstr(testMenuFirstItem, i18n().statusConnected));
+  click(stopButton);
+  const int renders = testMenuRenderCount;
+  const unsigned long nextSecond = (g_mockMillis / 1000UL + 1) * 1000UL;
+  testWiFiConnected = false;
+  tick(nextSecond - 1);
+  TEST_ASSERT_EQUAL(renders, testMenuRenderCount);
+  tick(nextSecond);
+  TEST_ASSERT_NOT_NULL(strstr(testMenuFirstItem, i18n().statusDisconnected));
+  TEST_ASSERT_EQUAL(1, testMenuSelectedIndex);
+  testWiFiConnected = true;
+  tick(nextSecond + 1000);
+  TEST_ASSERT_NOT_NULL(strstr(testMenuFirstItem, i18n().statusConnected));
+  TEST_ASSERT_EQUAL(renders + 2, testMenuRenderCount);
+  TEST_ASSERT_EQUAL(1, testMenuSelectedIndex);
+}
+
 void test_info_refreshes_once_per_displayed_second_only_while_open()
 {
   openMainMenuItem(6);
@@ -859,6 +883,7 @@ int main()
   RUN_TEST(test_reaction_drill_is_local_repeats_and_returns_to_competition);
   RUN_TEST(test_password_short_reset_returns_to_same_network_item);
   RUN_TEST(test_pairing_timeout_consumes_reset_until_release);
+  RUN_TEST(test_network_menu_refreshes_wifi_status_without_moving_selection);
   RUN_TEST(test_info_refreshes_once_per_displayed_second_only_while_open);
   RUN_TEST(test_menu_redraws_on_reentry_before_releasing_the_chord);
   RUN_TEST(test_drill_entry_is_first_menu_action_and_reset_exits_standby);

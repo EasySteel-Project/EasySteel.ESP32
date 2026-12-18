@@ -44,10 +44,12 @@ void displayUpdateReaction(const char *timeStr, int hitTarget) {}
 void displayShowStartupAnimation() {}
 int testMenuRenderCount = 0;
 int testMenuSelectedIndex = -1;
+char testMenuFirstItem[64] = {};
 void displayUpdateMenuList(const char *headerTitle, const char *const *items, int itemCount, int selectedIndex, const char *footer)
 {
   testMenuRenderCount++;
   testMenuSelectedIndex = selectedIndex;
+  strncpy(testMenuFirstItem, itemCount > 0 ? items[0] : "", sizeof(testMenuFirstItem) - 1);
 }
 void displayUpdateValueEdit(const char *categoryTitle, const char *paramName, const char *valueStr, const char *hint, const char *footer) {}
 char testConfirmationTitle[64] = {};
@@ -84,7 +86,8 @@ unsigned long testFinalTime = 0;
 int testMissCount = 0;
 int testPenaltyCount = 0;
 bool networkIsProvisioning() { return testProvisioning; }
-bool networkIsWiFiConnected() { return true; }
+bool testWiFiConnected = true;
+bool networkIsWiFiConnected() { return testWiFiConnected; }
 bool networkIsServerConnected() { return testServerConnected; }
 void networkSendEvent(const char* event, int, unsigned long) {
   if (strcmp(event, "start") == 0 || strcmp(event, "start_pressed") == 0 || strcmp(event, "hit") == 0) { testRoundEventCount++; }
