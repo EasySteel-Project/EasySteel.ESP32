@@ -1,0 +1,72 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '../include/network/training_page.h'), 'utf8');
+const range = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start) + 1));
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+function harness() {
+  const elements = new Map();
+  const timers = new Map();
+  const replies = [];
+  const session = new Map();
+  let nextTimer = 0;
+  const sandbox = {
+    TEXT: { secondsUnit: 's', penaltyLabel: 'penalty' },
+    remoteToken: '',
+    connectionFailed: false,
+    actionPending: false,
+    pollInterval: 450,
+    lastState: 'STANDBY',
+    performance: { now: () => 0 },
+    document: {
+      getElementById(id) {
+        if (!elements.has(id)) {
+          elements.set(id, {
+            style: {}, classList: { add() {}, remove() {} },
+            querySelector: () => ({}), matches: () => false,
+          });
+        }
+        return elements.get(id);
+      },
+      querySelectorAll: () => [],
+    },
+    sessionStorage: { removeItem: key => session.delete(key) },
+    requestJson: (url, options) => url === '/api/state'
+      ? new Promise(resolve => replies.push({ resolve, options }))
+      : Promise.resolve({ success: true }),
+    updateRemoteUI() {},
+    updateEstimatedReturnLatency() { return 0; },
+    synchronizeStartBeep() {},
+    showRequestError() {},
+    playBeep() {},
+    cancelScheduledStartBeep() {},
+    recordTrainingResult() {},
+    setTimeout(callback, delay) {
+      timers.set(++nextTimer, { callback, delay });
+      return nextTimer;
+    },
+    clearTimeout(id) { timers.delete(id); },
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(range('    function updateDashboard()', '    initStageSelection();'), sandbox);
+  return { sandbox, elements, timers, replies, session };
+}
+
+const standby = { state: 'STANDBY', mode: 0, targetCount: 5, timeMs: 0, isController: false };
+
+test('an outstanding unauthenticated poll preserves a newly paired session', async () => {
+  const h = harness();
+  h.sandbox.updateDashboard();
+  assert.equal(Object.keys(h.replies[0].options.headers).length, 0);
+  h.sandbox.remoteToken = 'paired';
+  h.session.set('es_remote_token', 'paired');
+  h.replies.shift().resolve(standby);
+  await flush();
+  assert.equal(h.sandbox.remoteToken, 'paired');
+  assert.equal(h.session.get('es_remote_token'), 'paired');
+  assert.equal(h.timers.size, 1);
+});

@@ -1046,9 +1046,11 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     // --- State Polling & Render ---
     function updateDashboard() {
       const requestStartedAt = performance.now();
-      const headers = remoteToken ? {'X-EasySteel-Token': remoteToken} : {};
+      const requestToken = remoteToken;
+      const headers = requestToken ? {'X-EasySteel-Token': requestToken} : {};
       requestJson('/api/state', {headers: headers})
         .then(data => {
+          if (requestToken !== remoteToken) return;
           if (connectionFailed) { showRequestError(''); connectionFailed = false; }
           const startBtn = document.getElementById('btn-start');
           const stopBtn = document.getElementById('btn-stop');
@@ -1186,6 +1188,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
           }
         })
         .catch(err => {
+          if (requestToken !== remoteToken) return;
           connectionFailed = true;
           showRequestError(TEXT.connectionInterrupted);
           document.querySelectorAll('#btn-start, #btn-stop, #btn-reset, .mode-btn').forEach(button => button.disabled = true);
