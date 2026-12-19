@@ -290,7 +290,7 @@ static void startRound(unsigned long currentMillis)
 
 // --- Hit Processing ---
 
-static void processHits()
+static void processHits(unsigned long maximumSplitMs)
 {
   const RoundMode mode = settings->mode;
   bool stopPlateHitThisPass = false;
@@ -303,7 +303,7 @@ static void processHits()
       continue;
 
     unsigned long splitTime = hitTime - startTime;
-    if (splitTime > ROUND_TIMEOUT_MS)
+    if (splitTime > maximumSplitMs)
     {
       break;
     }
@@ -774,7 +774,11 @@ void roundControllerTick(unsigned long currentMillis)
   case RUNNING:
   {
     screensaver.noteActivity(currentMillis);
-    processHits();
+    const unsigned long elapsed = currentMillis - startTime;
+    const bool manualStop = startPressed || stopPressed;
+    const unsigned long maximumSplitMs = manualStop && elapsed < ROUND_TIMEOUT_MS
+      ? elapsed : ROUND_TIMEOUT_MS;
+    processHits(maximumSplitMs);
 
     if (sensorIsrTakeDroppedHitCount() > 0)
     {
@@ -800,10 +804,9 @@ void roundControllerTick(unsigned long currentMillis)
       return;
     }
 
-    const unsigned long elapsed = currentMillis - startTime;
-    if (startPressed || stopPressed)
+    if (manualStop)
     {
-      finishRound(elapsed, startPressed ? "Green Button" : "Red Button", currentMillis, calculateMissedTargets());
+      finishRound(maximumSplitMs, startPressed ? "Green Button" : "Red Button", currentMillis, calculateMissedTargets());
       inputCooldownUntil = currentMillis + INPUT_COOLDOWN_MS;
       return;
     }

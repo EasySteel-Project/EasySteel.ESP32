@@ -673,6 +673,29 @@ void test_unconfirmed_result_survives_inactivity_and_failed_commit()
   TEST_ASSERT_FALSE(roundResultIsPending());
 }
 
+void test_manual_stop_excludes_hits_after_the_sampled_stop_time()
+{
+  const unsigned long started = startRun();
+  hit(1, started + 1000);
+  tick(started + 1000);
+  tick(started + 4960);
+  g_mockPinState = LOW;
+  stopButton.update(g_mockMillis);
+  stopButton.update(started + 5000);
+  hit(2, started + 5001);
+  roundControllerTick(started + 5000);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_EQUAL(3, roundControllerGetAutomaticMissCount());
+  tick(started + 5400);
+  edge(stopButton, false);
+  click(resetButton);
+  TEST_ASSERT_EQUAL(1, testCommitCount);
+  TEST_ASSERT_EQUAL(5000, testRawTime);
+  TEST_ASSERT_EQUAL(14000, testFinalTime);
+  TEST_ASSERT_EQUAL(1, testCommittedRun.hitCount);
+  TEST_ASSERT_EQUAL(1000, testCommittedRun.hits[0].timeMs);
+}
+
 void test_late_hits_cannot_create_unconfirmable_raw_time()
 {
   unsigned long began = startRun();
@@ -1158,6 +1181,7 @@ int main()
   RUN_TEST(test_offline_drill_timeout_and_discard_never_submit);
   RUN_TEST(test_standalone_competition_after_boot_does_not_queue_results);
   RUN_TEST(test_unconfirmed_result_survives_inactivity_and_failed_commit);
+  RUN_TEST(test_manual_stop_excludes_hits_after_the_sampled_stop_time);
   RUN_TEST(test_late_hits_cannot_create_unconfirmable_raw_time);
   RUN_TEST(test_training_penalty_correction_preserves_id_and_updates_score);
   RUN_TEST(test_reaction_drill_preserves_phone_training_result_and_match_context);
