@@ -1,6 +1,8 @@
 #include "domain_limits.h"
 #include <unity.h>
 #include "round_controller.h"
+#include "round_loop.h"
+#include "buzzer.h"
 #include "round_gestures.h"
 #include "result_outbox.h"
 #include <climits>
@@ -18,7 +20,7 @@ extern int testCommitCount, testMissCount, testPenaltyCount;
 extern int testCommitAttemptCount;
 extern int testResetEventCount, testRoundEventCount;
 extern int testStandbyRenderCount, testStandbyPrepDelaySec, testScreensaverTickCount, testScreensaverExitCount;
-extern int testBuzzerHighCount;
+extern int testBuzzerHighCount, testBuzzerPin;
 extern int testMenuRenderCount;
 extern char testMenuFirstItem[64];
 extern bool testWiFiConnected;
@@ -673,6 +675,22 @@ void test_unconfirmed_result_survives_inactivity_and_failed_commit()
   TEST_ASSERT_FALSE(roundResultIsPending());
 }
 
+void test_provisioning_advances_the_buzzer_across_the_input_cooldown()
+{
+  RoundLoop loop;
+  testProvisioning = true;
+  buzzerPlay(BuzzerPattern::Confirm, g_mockMillis);
+  const unsigned long beginning = g_mockMillis;
+  TEST_ASSERT_EQUAL(HIGH, testBuzzerPin);
+  loop.tick(beginning, buttons);
+  loop.tick(beginning + 50, buttons);
+  TEST_ASSERT_EQUAL(LOW, testBuzzerPin);
+  loop.tick(beginning + 100, buttons);
+  TEST_ASSERT_EQUAL(HIGH, testBuzzerPin);
+  loop.tick(beginning + 150, buttons);
+  TEST_ASSERT_EQUAL(LOW, testBuzzerPin);
+}
+
 void test_manual_stop_excludes_hits_after_the_sampled_stop_time()
 {
   const unsigned long started = startRun();
@@ -1183,6 +1201,7 @@ int main()
   RUN_TEST(test_offline_drill_timeout_and_discard_never_submit);
   RUN_TEST(test_standalone_competition_after_boot_does_not_queue_results);
   RUN_TEST(test_unconfirmed_result_survives_inactivity_and_failed_commit);
+  RUN_TEST(test_provisioning_advances_the_buzzer_across_the_input_cooldown);
   RUN_TEST(test_manual_stop_excludes_hits_after_the_sampled_stop_time);
   RUN_TEST(test_late_hits_cannot_create_unconfirmable_raw_time);
   RUN_TEST(test_training_penalty_correction_preserves_id_and_updates_score);

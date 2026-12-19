@@ -534,8 +534,6 @@ int roundControllerGetLastPenaltyCount()
 
 void roundControllerTick(unsigned long currentMillis)
 {
-  buzzerTick(currentMillis);
-
   if (currentState == MENU)
   {
     screensaver.noteActivity(currentMillis);

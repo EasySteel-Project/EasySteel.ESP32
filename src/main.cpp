@@ -8,7 +8,7 @@
 #include "round_controller.h"
 #include "ui_strings.h"
 #include "button.h"
-#include "buzzer.h"
+#include "round_loop.h"
 #include "hw_context.h"
 #include "watchdog.h"
 #include <esp_sleep.h>
@@ -17,22 +17,14 @@ Button btnStart(BTN_START_PIN);
 Button btnStop(BTN_STOP_PIN);
 Button btnReset(BTN_RESET_PIN);
 
-/// Grace period after boot before provisioning-mode button presses are accepted.
-/// Prevents accidental exit when Reset is held during boot for WiFi clear.
-static constexpr unsigned long BOOT_GRACE_PERIOD_MS = 1000;
-
-/// Tracks whether AP provisioning mode is active (at boot or launched from the menu).
-static bool provisioning = false;
-
-/// Non-blocking input cooldown (replaces blocking delay(300)).
-static unsigned long mainCooldownUntil = 0;
-static constexpr unsigned long MAIN_COOLDOWN_MS = 300;
+static HwButtons buttons{btnStart, btnStop, btnReset};
+static RoundLoop roundLoop;
 
 static void heartbeatTick(unsigned long currentMillis)
 {
   static unsigned long lastToggle = 0;
   static bool state = false;
-  unsigned long interval = provisioning ? LED_BLINK_INTERVAL_MS / 2 : LED_BLINK_INTERVAL_MS;
+  unsigned long interval = roundLoop.isProvisioning() ? LED_BLINK_INTERVAL_MS / 2 : LED_BLINK_INTERVAL_MS;
 
   if (currentMillis - lastToggle >= interval)
   {
@@ -58,7 +50,6 @@ void setup()
   displayInit();
 
   static RoundSettings roundSettings;
-  HwButtons buttons{btnStart, btnStop, btnReset};
   roundControllerInit(buttons, roundSettings);
 
   // Hold Reset button continuously for 2s on boot → reset WiFi credentials (ignore if waking up from deep sleep!)
@@ -101,9 +92,9 @@ void setup()
   watchdogFeed();
 
   networkInit(&btnStop);
-  provisioning = networkIsProvisioning();
+  roundLoop.setInitialProvisioning(networkIsProvisioning());
 
-  if (!provisioning)
+  if (!roundLoop.isProvisioning())
   {
     displayUpdate(STR_READY, STR_PRESS_START);
   }
@@ -148,51 +139,5 @@ void loop()
   }
 
   heartbeatTick(currentMillis);
-  if (webServerMaintenanceActive())
-  {
-    btnStart.wasPressed();
-    btnStop.wasPressed();
-    btnReset.wasPressed();
-    return;
-  }
-
-  // Non-blocking input cooldown
-  if (mainCooldownUntil != 0)
-  {
-    if (static_cast<long>(mainCooldownUntil - currentMillis) > 0)
-    {
-      return;
-    }
-    mainCooldownUntil = 0;
-  }
-
-  const bool nowProvisioning = networkIsProvisioning();
-  if (nowProvisioning && !provisioning)
-  {
-    provisioning = true;
-    btnStart.wasPressed();
-    btnStop.wasPressed();
-    btnReset.wasPressed();
-    mainCooldownUntil = currentMillis + MAIN_COOLDOWN_MS;
-    return;
-  }
-  provisioning = nowProvisioning;
-
-  if (!provisioning)
-  {
-    roundControllerTick(currentMillis);
-    webServerPublishState();
-  }
-  else
-  {
-    // Consume presses every tick to avoid stale edges from boot-held buttons
-    bool anyPressed = btnStart.wasPressed() || btnStop.wasPressed() || btnReset.wasPressed();
-
-    if (anyPressed && currentMillis > BOOT_GRACE_PERIOD_MS)
-    {
-      networkStopProvisioningAndSetManual();
-      provisioning = false;
-      mainCooldownUntil = currentMillis + MAIN_COOLDOWN_MS;
-    }
-  }
+  roundLoop.tick(currentMillis, buttons);
 }

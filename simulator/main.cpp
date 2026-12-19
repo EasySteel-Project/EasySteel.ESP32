@@ -301,6 +301,7 @@ int run(int argc, char** argv)
       held.pin = -1;
     }
     startButton.update(now); stopButton.update(now); resetButton.update(now);
+    buzzerTick(now);
     roundControllerTick(now);
     remoteControlTick(now);
     offlineBufferTick(roundControllerGetState() == STANDBY || roundControllerGetState() == FINISHED);

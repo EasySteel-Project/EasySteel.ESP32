@@ -122,6 +122,9 @@ bool networkReconnectWiFi(Button*) { return false; }
 void networkStartAPMode() { testProvisioning = true; }
 void networkStartWPS() {}
 void networkResetCredentials() {}
+void networkStopProvisioningAndSetManual() { testProvisioning = false; }
+bool webServerMaintenanceActive() { return false; }
+void webServerPublishState() {}
 bool offlineBufferCanAccept() { return testBufferCanAccept; }
 bool offlineBufferHasStorageError() { return !testCommitAllowed; }
 size_t offlineBufferGetCount() { return testOutboxCount; }
