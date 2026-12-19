@@ -15,7 +15,7 @@ size_t testOutboxCount = 0;
 int testScreensaverTickCount = 0;
 int testScreensaverExitCount = 0;
 bool testProvisioning = false;
-void displayUpdateStandby(const char *deviceName, const char *stageName, unsigned long lastTimeMs, int penaltyCount, bool serverConnected, int targetCount, RoundMode roundMode, const char *outboxStatus, int prepDelaySec)
+void displayUpdateStandby(const char *deviceName, const char *stageName, unsigned long lastTimeMs, int penaltyCount, bool serverConnected, int targetCount, RoundMode roundMode, const char *outboxStatus, int prepDelaySec, unsigned long appliedPenaltyTimeMs)
 {
   testStandbyRenderCount++;
   testStandbyPrepDelaySec = prepDelaySec;
@@ -23,9 +23,11 @@ void displayUpdateStandby(const char *deviceName, const char *stageName, unsigne
 }
 void displayUpdateRunning(const char *timeStr, float progress, const bool hitMask[5], int targetCount) {}
 char testFinishedTime[16] = {};
+unsigned long testFinishedPenaltyTimeMs = 0;
 bool testFinishedHitMask[MAX_TARGETS] = {};
-void displayUpdateFinished(const char *timeStr, int penaltyCount, const bool hitMask[5], int targetCount, const char *footer)
+void displayUpdateFinished(const char *timeStr, int penaltyCount, const bool hitMask[5], int targetCount, const char *footer, unsigned long appliedPenaltyTimeMs)
 {
+  testFinishedPenaltyTimeMs = appliedPenaltyTimeMs;
   strncpy(testFinishedTime, timeStr, sizeof(testFinishedTime) - 1);
   memcpy(testFinishedHitMask, hitMask, sizeof(testFinishedHitMask));
 }

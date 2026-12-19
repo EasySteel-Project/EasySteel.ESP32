@@ -184,8 +184,22 @@ void test_server_ipv4_address_fits_menu_without_truncation(void) {
     }
 }
 
+void test_capped_penalty_and_finished_label_fit_on_one_line()
+{
+  const Language languages[] = { Language::DE, Language::EN };
+  for (const Language language : languages)
+  {
+    i18nSetLanguage(language);
+    char penalty[24];
+    snprintf(penalty, sizeof(penalty), i18n().penaltyFormat, "29.999");
+    TEST_ASSERT_EQUAL_STRING("+29.999s P", penalty);
+    TEST_ASSERT_TRUE(strlen(i18n().finish) + strlen(penalty) <= 21);
+  }
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
+    RUN_TEST(test_capped_penalty_and_finished_label_fit_on_one_line);
     RUN_TEST(test_i18n_default_language_is_de);
     RUN_TEST(test_i18n_switch_to_en);
     RUN_TEST(test_i18n_shooting_sports_terminology_preserved);

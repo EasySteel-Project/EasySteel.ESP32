@@ -16,6 +16,7 @@ struct StandbyView
   int targetCount;
   RoundMode roundMode;
   int prepDelaySec;
+  unsigned long appliedPenaltyTimeMs;
 };
 
 struct OutboxStatus
@@ -27,7 +28,7 @@ struct OutboxStatus
 void showStandby(const StandbyView& view, const OutboxStatus& outbox);
 void showBlockedStandby(const OutboxStatus& outbox, bool storageError);
 void showConfirmationFailure(unsigned long timeMs, bool storageError);
-void showFinished(unsigned long timeMs, int penaltyCount, const bool (&hitMask)[MAX_TARGETS], int targetCount);
+void showFinished(unsigned long timeMs, int penaltyCount, const bool (&hitMask)[MAX_TARGETS], int targetCount, unsigned long appliedPenaltyTimeMs);
 void showSplit(int index, int totalHits, int target, unsigned long splitMs, unsigned long previousSplitMs, int penaltyCount);
 void showReaction(unsigned long timeMs, int target);
 void showPreparation(int secondsLeft);

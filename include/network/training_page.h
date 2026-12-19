@@ -1170,7 +1170,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
               pEl.innerText = '';
             }
           } else if (data.state === 'FINISHED' && data.penaltyCount > 0) {
-            pEl.innerText = '+' + data.penaltyCount + ' ' + TEXT.penaltyLabel + ' (+' + (data.penaltyCount * 3.0).toFixed(1) + TEXT.secondsUnit + ')';
+            pEl.innerText = '+' + data.penaltyCount + ' ' + TEXT.penaltyLabel + ' (+' + ((data.penaltyTimeMs || 0) / 1000).toFixed(3) + TEXT.secondsUnit + ')';
           } else {
             pEl.innerText = '';
           }

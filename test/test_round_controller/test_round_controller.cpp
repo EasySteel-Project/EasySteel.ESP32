@@ -31,6 +31,7 @@ extern size_t testOutboxCount;
 extern char testStandbyOutboxStatus[24], testFinishedTime[16], testSplitTime[16], testSplitDelta[16];
 extern int testSplitIndex, testSplitTarget;
 extern bool testFinishedHitMask[MAX_TARGETS];
+extern unsigned long testFinishedPenaltyTimeMs;
 extern char testConfirmationTitle[64], testConfirmationLine1[64], testConfirmationLine2[64], testConfirmationFooter[64];
 static Button startButton(14), stopButton(12), resetButton(13);
 static RoundSettings roundSettings;
@@ -753,6 +754,20 @@ void test_late_hits_cannot_create_unconfirmable_raw_time()
   TEST_ASSERT_EQUAL(30000, testFinalTime);
 }
 
+void test_display_receives_only_the_penalty_time_applied_before_the_cap()
+{
+  const unsigned long began = startRun();
+  hit(1, began + 1000);
+  hit(2, began + 2000);
+  hit(3, began + 3000);
+  hit(0, began + 29000);
+  tick(began + 29000);
+  TEST_ASSERT_EQUAL(1, roundControllerGetAutomaticMissCount());
+  TEST_ASSERT_EQUAL(30000, roundControllerGetElapsedMs(g_mockMillis));
+  TEST_ASSERT_EQUAL(1000, roundControllerGetAppliedPenaltyTimeMs());
+  TEST_ASSERT_EQUAL(1000, testFinishedPenaltyTimeMs);
+}
+
 void test_training_penalty_correction_preserves_id_and_updates_score()
 {
   testServerConnected = false;
@@ -1258,6 +1273,7 @@ int main()
   RUN_TEST(test_provisioning_advances_the_buzzer_across_the_input_cooldown);
   RUN_TEST(test_manual_stop_excludes_hits_after_the_sampled_stop_time);
   RUN_TEST(test_late_hits_cannot_create_unconfirmable_raw_time);
+  RUN_TEST(test_display_receives_only_the_penalty_time_applied_before_the_cap);
   RUN_TEST(test_training_penalty_correction_preserves_id_and_updates_score);
   RUN_TEST(test_reaction_drill_preserves_phone_training_result_and_match_context);
   RUN_TEST(test_settings_survive_boot_and_menu_exit_without_edits);

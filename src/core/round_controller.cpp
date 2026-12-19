@@ -51,6 +51,7 @@ static int automaticMissCount = 0;                          // Misses calculated
 static unsigned long lastRunningDispUpdate = 0;             // Running time display update timer
 static int displayCycleIndex = 0;                           // Currently shown split item index (0=overall, >0=split hit)
 static unsigned long lastRoundTimeMs = 0;                   // Last completed round time in ms
+static unsigned long lastRoundPenaltyTimeMs = 0;
 static int lastRoundPenaltyCount = 0;                       // Last completed round penalty count
 static bool currentRoundIsSoloTraining = false;             // Captured when a round starts with a paired phone and no PC
 static bool confirmationFailed = false;
@@ -114,7 +115,8 @@ static void renderStandbyScreen()
     networkIsServerConnected(),
     settings->targetCount,
     settings->mode,
-    settings->preparationDelay
+    settings->preparationDelay,
+    lastRoundPenaltyTimeMs
   }, outbox);
 }
 
@@ -179,7 +181,7 @@ static void updateFinishedDisplay()
   }
   else if (displayCycleIndex == 0)
   {
-    roundDisplay::showFinished(endTime, penaltyCount, acceptedHits, settings->targetCount);
+    roundDisplay::showFinished(endTime, penaltyCount, acceptedHits, settings->targetCount, endTime - baseEndTime);
   }
   else if (displayCycleIndex <= recordedHitCount)
   {
@@ -199,6 +201,7 @@ static void updateResultScore()
   endTime = scoringRulesFinalTime(baseEndTime, penaltyCount);
   lastRoundTimeMs = endTime;
   lastRoundPenaltyCount = penaltyCount;
+  lastRoundPenaltyTimeMs = endTime - baseEndTime;
   roundResultUpdate(baseEndTime, endTime, automaticMissCount, penaltyCount);
 }
 
@@ -461,6 +464,7 @@ void roundControllerInit(HwButtons& buttons, RoundSettings& initialSettings)
   inputCooldownUntil = 0;
   lastRoundTimeMs = 0;
   lastRoundPenaltyCount = 0;
+  lastRoundPenaltyTimeMs = 0;
   roundControllerClearMatchSession();
   resetToStandby();
 }
@@ -1030,6 +1034,11 @@ unsigned long roundControllerGetPrepDelayRemainingMs(unsigned long currentMillis
     return 0;
   }
   return roundStateGetPrepDelayRemainingMs(currentState, randomDelayStartTime, currentMillis);
+}
+
+unsigned long roundControllerGetAppliedPenaltyTimeMs()
+{
+  return currentState == FINISHED ? endTime - baseEndTime : 0;
 }
 
 int roundControllerGetPenaltyCount()

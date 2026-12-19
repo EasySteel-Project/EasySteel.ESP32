@@ -75,6 +75,7 @@ bool roundControllerSetPreparationDelay(int seconds);
 unsigned long roundControllerGetPrepDelayRemainingMs(unsigned long currentMillis);
 
 /// Get current penalty count in FINISHED state.
+unsigned long roundControllerGetAppliedPenaltyTimeMs();
 int roundControllerGetPenaltyCount();
 
 /// Get calculated automatic misses.

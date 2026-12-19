@@ -174,6 +174,20 @@ static void drawTargetMiniBoxes(int y, const bool hitMask[5], int targetCount)
   oled.setTextColor(SH110X_WHITE, SH110X_BLACK);
 }
 
+#if USE_DISPLAY
+static void formatPenaltySeconds(char (&buffer)[12], unsigned long penaltyTimeMs)
+{
+  const unsigned long seconds = penaltyTimeMs / 1000;
+  const unsigned long millis = penaltyTimeMs % 1000;
+  if (millis == 0)
+  {
+    snprintf(buffer, sizeof(buffer), "%lu", seconds);
+    return;
+  }
+  snprintf(buffer, sizeof(buffer), "%lu.%03lu", seconds, millis);
+}
+#endif
+
 void displayUpdateStandby(
   const char *deviceName,
   const char *stageName,
@@ -183,7 +197,8 @@ void displayUpdateStandby(
   int targetCount,
   RoundMode roundMode,
   const char *outboxStatus,
-  int prepDelaySec)
+  int prepDelaySec,
+  unsigned long appliedPenaltyTimeMs)
 {
 #if USE_DISPLAY
   if (!connected)
@@ -275,7 +290,9 @@ void displayUpdateStandby(
       char buf[24];
       if (penaltyCount > 0)
       {
-        snprintf(buf, sizeof(buf), STR_LAST_TIME_PENALTY_FORMAT, secs, ms, penaltyCount * 3);
+        char seconds[12];
+        formatPenaltySeconds(seconds, appliedPenaltyTimeMs);
+        snprintf(buf, sizeof(buf), STR_LAST_TIME_PENALTY_FORMAT, secs, ms, seconds);
       }
       else
       {
@@ -413,7 +430,7 @@ void displayUpdateRunning(const char *timeStr, float progress, const bool hitMas
 #endif
 }
 
-void displayUpdateFinished(const char *timeStr, int penaltyCount, const bool hitMask[5], int targetCount, const char *footer)
+void displayUpdateFinished(const char *timeStr, int penaltyCount, const bool hitMask[5], int targetCount, const char *footer, unsigned long appliedPenaltyTimeMs)
 {
 #if USE_DISPLAY
   if (!connected)
@@ -428,8 +445,10 @@ void displayUpdateFinished(const char *timeStr, int penaltyCount, const bool hit
 
   if (penaltyCount > 0)
   {
-    char penBuf[16];
-    snprintf(penBuf, sizeof(penBuf), STR_PENALTY_FORMAT, penaltyCount * 3);
+    char penBuf[24];
+    char seconds[12];
+    formatPenaltySeconds(seconds, appliedPenaltyTimeMs);
+    snprintf(penBuf, sizeof(penBuf), STR_PENALTY_FORMAT, seconds);
     oled.setCursor(128 - (int)strlen(penBuf) * 6, 12);
     oled.print(penBuf);
   }

@@ -26,7 +26,7 @@ void showStandby(const StandbyView& view, const OutboxStatus& outbox)
   }
   displayUpdateStandby(view.deviceName, view.stageName, view.lastTimeMs, view.penaltyCount,
     view.serverConnected, view.targetCount, view.roundMode, pending[0] ? pending : nullptr,
-    view.prepDelaySec);
+    view.prepDelaySec, view.appliedPenaltyTimeMs);
 }
 
 void showBlockedStandby(const OutboxStatus& outbox, bool storageError)
@@ -51,11 +51,11 @@ void showConfirmationFailure(unsigned long timeMs, bool storageError)
     STR_OUTBOX_KEEP_POWER);
 }
 
-void showFinished(unsigned long timeMs, int penaltyCount, const bool (&hitMask)[MAX_TARGETS], int targetCount)
+void showFinished(unsigned long timeMs, int penaltyCount, const bool (&hitMask)[MAX_TARGETS], int targetCount, unsigned long appliedPenaltyTimeMs)
 {
   char time[16];
   formatTime(time, timeMs);
-  displayUpdateFinished(time, penaltyCount, hitMask, targetCount, STR_FOOTER_FINISHED);
+  displayUpdateFinished(time, penaltyCount, hitMask, targetCount, STR_FOOTER_FINISHED, appliedPenaltyTimeMs);
 }
 
 void showSplit(int index, int totalHits, int target, unsigned long splitMs, unsigned long previousSplitMs, int penaltyCount)

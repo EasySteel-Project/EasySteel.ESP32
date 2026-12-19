@@ -64,6 +64,7 @@ struct StateSnapshot
   int mode = 0;
   int targetCount = 0;
   int penaltyCount = 0;
+  unsigned long penaltyTimeMs = 0;
   int autoMissCount = 0;
   bool hitMask[MAX_TARGETS] = {};
   int targetIds[MAX_RECORDED_HITS] = {};
@@ -95,6 +96,7 @@ void webServerPublishState()
   snapshot.mode = roundControllerGetRoundMode();
   snapshot.targetCount = roundControllerGetTargetCount();
   snapshot.penaltyCount = roundControllerGetPenaltyCount();
+  snapshot.penaltyTimeMs = roundControllerGetAppliedPenaltyTimeMs();
   snapshot.autoMissCount = roundControllerGetAutomaticMissCount();
   roundControllerGetHitMask(snapshot.hitMask, MAX_TARGETS);
   snapshot.hitCount = roundControllerGetRecordedHits(snapshot.targetIds, snapshot.splitTimes, MAX_RECORDED_HITS);
@@ -533,7 +535,7 @@ static void handleApiState(AsyncWebServerRequest *request)
     jsonBuf,
     sizeof(jsonBuf),
     offset,
-    "{\"state\":\"%s\",\"timeMs\":%lu,\"countdownId\":%lu,\"startInMs\":%lu,\"prepDelay\":%d,\"prepInMs\":%lu,\"mode\":%d,\"targetCount\":%d,\"penaltyCount\":%d,\"missCount\":%d,\"remoteState\":\"%s\",\"isController\":%s,\"pcConnected\":%s,\"hitMask\":[%s,%s,%s,%s,%s],\"hits\":[",
+    "{\"state\":\"%s\",\"timeMs\":%lu,\"countdownId\":%lu,\"startInMs\":%lu,\"prepDelay\":%d,\"prepInMs\":%lu,\"mode\":%d,\"targetCount\":%d,\"penaltyCount\":%d,\"penaltyTimeMs\":%lu,\"missCount\":%d,\"remoteState\":\"%s\",\"isController\":%s,\"pcConnected\":%s,\"hitMask\":[%s,%s,%s,%s,%s],\"hits\":[",
     stateStr,
     timeMs,
     countdownId,
@@ -543,6 +545,7 @@ static void handleApiState(AsyncWebServerRequest *request)
     mode,
     targetCount,
     penaltyCount,
+    snapshot.penaltyTimeMs,
     autoMissCount,
     remoteControlStateName(remoteState),
     isController ? "true" : "false",

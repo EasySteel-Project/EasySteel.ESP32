@@ -103,6 +103,17 @@ test('the target grid follows Competition target count and restores all targets 
   for (const index of [0, 1, 2, 3, 4]) assert.equal(h.elements.get('tgt-' + index).style.display, '');
 });
 
+test('the dashboard displays only the applied penalty when time is capped', async () => {
+  const h = harness();
+  h.sandbox.updateDashboard();
+  h.replies.shift().resolve({
+    ...standby, state: 'FINISHED', timeMs: 30000, penaltyCount: 1, penaltyTimeMs: 1000,
+  });
+  await flush();
+  assert.equal(h.elements.get('timer-val').innerText, '30.000');
+  assert.match(h.elements.get('penalty-val').innerText, /\+1\.000s/);
+});
+
 const standby = { state: 'STANDBY', mode: 0, targetCount: 5, timeMs: 0, isController: false };
 
 test('an outstanding unauthenticated poll preserves a newly paired session', async () => {
