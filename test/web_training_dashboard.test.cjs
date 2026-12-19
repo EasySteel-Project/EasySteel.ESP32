@@ -56,6 +56,25 @@ function harness() {
   return { sandbox, elements, timers, replies, session };
 }
 
+test('an old delay reply cannot schedule a start beep after Stop', async () => {
+  const { sandbox, timers } = harness();
+  Object.assign(sandbox, {
+    remoteToken: 'paired', audioEnabled: true, wakeLockEnabled: true,
+    startBeepTimer: null, scheduledCountdownId: 0, observedCountdownId: 0,
+    abortedCountdownId: 0, beepedCountdownId: 0, playStartBeep() {}, initAudio() {},
+  });
+  vm.runInContext(range('    function cancelScheduledStartBeep(', '    function playBeep(') +
+    range('    async function sendAction(', '    async function pairPhone('), sandbox);
+  const countdown = { state: 'DELAY', countdownId: 11, isController: true, startInMs: 100 };
+  sandbox.synchronizeStartBeep(countdown, 0);
+  assert.equal(timers.size, 1);
+  await sandbox.sendAction('stop');
+  sandbox.synchronizeStartBeep({ ...countdown, startInMs: 65 }, 15);
+  assert.equal(timers.size, 0);
+  sandbox.synchronizeStartBeep({ ...countdown, countdownId: 12 }, 0);
+  assert.equal(timers.size, 1);
+});
+
 const standby = { state: 'STANDBY', mode: 0, targetCount: 5, timeMs: 0, isController: false };
 
 test('an outstanding unauthenticated poll preserves a newly paired session', async () => {

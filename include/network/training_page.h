@@ -456,6 +456,8 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     let lastState = 'STANDBY';
     let startBeepTimer = null;
     let scheduledCountdownId = 0;
+    let observedCountdownId = 0;
+    let abortedCountdownId = 0;
     let beepedCountdownId = 0;
     let estimatedReturnLatencyMs = 0;
     let returnLatencyInitialized = false;
@@ -716,7 +718,8 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
     function synchronizeStartBeep(data, estimatedReturnLatencyMs) {
       const countdownId = Number(data.countdownId) || 0;
-      if (!audioEnabled || !data.isController) {
+      observedCountdownId = countdownId;
+      if (!audioEnabled || !data.isController || (countdownId > 0 && countdownId === abortedCountdownId)) {
         cancelScheduledStartBeep(true);
         return;
       }
@@ -944,7 +947,11 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     async function sendAction(action, payload = {}) {
       if (!remoteToken || actionPending) return;
       actionPending = true;
-      if (action === 'stop' || action === 'reset') cancelScheduledStartBeep(true);
+      const aborting = action === 'stop' || action === 'reset';
+      if (aborting) {
+        abortedCountdownId = observedCountdownId;
+        cancelScheduledStartBeep(true);
+      }
       if (audioEnabled) initAudio();
       if (!wakeLockEnabled) enableWakeLock();
       try {
@@ -958,6 +965,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
           playBeep(700, 0.06, 'sine');
         }
       } catch (error) {
+        if (aborting) abortedCountdownId = 0;
         showRequestError(error.message || TEXT.connectionInterrupted);
       } finally {
         actionPending = false;
