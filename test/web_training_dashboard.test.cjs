@@ -89,6 +89,20 @@ test('disconnect reuses the already scheduled poll', async () => {
   assert.equal(h.timers.size, 1);
 });
 
+test('the target grid follows Competition target count and restores all targets for Drill', async () => {
+  const h = harness();
+  h.sandbox.updateDashboard();
+  h.replies.shift().resolve({ ...standby, targetCount: 3 });
+  await flush();
+  for (const index of [0, 1, 2]) assert.equal(h.elements.get('tgt-' + index).style.display, '');
+  for (const index of [3, 4]) assert.equal(h.elements.get('tgt-' + index).style.display, 'none');
+
+  h.sandbox.updateDashboard();
+  h.replies.shift().resolve({ ...standby, mode: 2, targetCount: 3 });
+  await flush();
+  for (const index of [0, 1, 2, 3, 4]) assert.equal(h.elements.get('tgt-' + index).style.display, '');
+});
+
 const standby = { state: 'STANDBY', mode: 0, targetCount: 5, timeMs: 0, isController: false };
 
 test('an outstanding unauthenticated poll preserves a newly paired session', async () => {

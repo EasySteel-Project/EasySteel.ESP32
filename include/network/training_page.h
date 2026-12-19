@@ -1173,11 +1173,13 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
           // Targets matrix
           const mask = data.hitMask || [];
+          const activeTargetCount = data.mode === 2 ? 5 : (data.targetCount || 5);
           for (let i = 0; i <= 4; i++) {
             const cell = document.getElementById('tgt-' + i);
             const sp = document.getElementById('split-' + i);
             if (cell) {
-              if (mask[i]) {
+              cell.style.display = i < activeTargetCount ? '' : 'none';
+              if (mask[i] && i < activeTargetCount) {
                 cell.classList.add('hit');
               } else {
                 cell.classList.remove('hit');
