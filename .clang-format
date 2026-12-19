@@ -1,0 +1,31 @@
+# EasySteel ESP32 clang-format configuration
+# Mirrors .editorconfig conventions: K&R braces, 4-space indent, always brace control flow.
+Language: Cpp
+BasedOnStyle: LLVM
+Standard: c++17
+
+# Indentation & line layout
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 120
+LineEnding: LF
+
+# K&R braces (opening brace on the same line)
+BreakBeforeBraces: Attach
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AllowShortFunctionsOnASingleLine: Empty
+
+# Always insert {} for if, else, for, while, do (requires clang-format 15+)
+InsertBraces: true
+
+# Pointers & references (e.g. const char* name, HwButtons& buttons)
+PointerAlignment: Left
+ReferenceAlignment: Left
+
+# Keep include order untouched for Arduino/ESP32 macro compatibility
+SortIncludes: Never
+IndentCaseLabels: false
+NamespaceIndentation: None
