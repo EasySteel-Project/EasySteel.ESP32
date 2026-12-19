@@ -75,6 +75,20 @@ test('an old delay reply cannot schedule a start beep after Stop', async () => {
   assert.equal(timers.size, 1);
 });
 
+test('disconnect reuses the already scheduled poll', async () => {
+  const h = harness();
+  vm.runInContext(range('    async function unpairPhone(', '    function updateRemoteUI('), h.sandbox);
+  h.sandbox.remoteToken = 'paired';
+  h.sandbox.updateDashboard();
+  h.replies.shift().resolve({ ...standby, isController: true });
+  await flush();
+  assert.equal(h.timers.size, 1);
+  await h.sandbox.unpairPhone();
+  assert.equal(h.sandbox.remoteToken, '');
+  assert.equal(h.replies.length, 0);
+  assert.equal(h.timers.size, 1);
+});
+
 const standby = { state: 'STANDBY', mode: 0, targetCount: 5, timeMs: 0, isController: false };
 
 test('an outstanding unauthenticated poll preserves a newly paired session', async () => {

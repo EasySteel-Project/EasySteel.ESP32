@@ -1035,7 +1035,6 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         remoteToken = '';
         sessionStorage.removeItem('es_remote_token');
         actionPending = false;
-        updateDashboard();
       }
     }
 
