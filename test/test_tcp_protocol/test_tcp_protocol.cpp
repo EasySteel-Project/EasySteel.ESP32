@@ -394,6 +394,10 @@ void test_status_snapshot_serializes_readiness_and_confirmed_context(void)
     TEST_ASSERT_GREATER_THAN(0, tcpProtocolSerializeEvent(buffer, sizeof(buffer),
         "ESP32_A1B2C3", "Target_1", "device_status", -1, 0, 5,
         nullptr, 0, 0, 0, "", 0, nullptr, 0, "busy", ""));
+    TEST_ASSERT_GREATER_THAN(0, tcpProtocolSerializeEvent(buffer, sizeof(buffer),
+        "ESP32_A1B2C3", "Target_1", "device_status", -1, 0, 5,
+        nullptr, 0, 0, 0, "", 0, nullptr, 0, "busy", "", nullptr, 0));
+    TEST_ASSERT_NOT_NULL(strstr(buffer, "\"finishedRawTimeMs\":0"));
     TEST_ASSERT_EQUAL(0, tcpProtocolSerializeEvent(buffer, sizeof(buffer),
         "ESP32_A1B2C3", "Target_1", "device_status", -1, 0, 5,
         nullptr, 0, 0, 0, "alice", 0, nullptr, 0, "invalid", "Roundabout"));

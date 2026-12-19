@@ -309,7 +309,8 @@ size_t tcpProtocolSerializeEvent(
   int hitCount,
   const char *state,
   const char *stage,
-  const char *requestId)
+  const char *requestId,
+  int finishedRawTimeMs)
 {
   if (!buffer || capacity < 2 || !event ||
       !isIdentifier(chipId.c_str(), 32, false) ||
@@ -396,7 +397,10 @@ size_t tcpProtocolSerializeEvent(
         !isIdentifier(contextId, TCP_CONTEXT_ID_BYTES, true) ||
         !isPrintableAscii(stage, TCP_STAGE_NAME_BYTES, true) ||
         ((contextId[0] == '\0') != (stage[0] == '\0')) ||
-        (requestId && !isIdentifier(requestId, TCP_RUN_ID_BYTES, true)))
+        (requestId && !isIdentifier(requestId, TCP_RUN_ID_BYTES, true)) ||
+        (finishedRawTimeMs != -1 &&
+          (strcmp(state, "busy") != 0 || finishedRawTimeMs < 0 ||
+            static_cast<unsigned long>(finishedRawTimeMs) > TCP_MAX_ROUND_TIME_MS)))
     {
       return 0;
     }
@@ -404,6 +408,10 @@ size_t tcpProtocolSerializeEvent(
     doc["contextId"] = contextId;
     doc["stage"] = stage;
     doc["requestId"] = requestId ? requestId : "";
+    if (finishedRawTimeMs >= 0)
+    {
+      doc["finishedRawTimeMs"] = finishedRawTimeMs;
+    }
   }
 
   if (doc.overflowed())

@@ -83,6 +83,7 @@ static uint32_t lastServerPingSequence = 0;
 static TcpLineFramer incomingFramer;
 static bool statusDirty = true;
 static bool lastStatusIdle = false;
+static int lastStatusRawTimeMs = -1;
 static unsigned long lastStatusMs = 0;
 static char acceptedContextRequestId[TCP_RUN_ID_BYTES] = {};
 
@@ -111,13 +112,14 @@ static bool enqueueEvent(
   int hitCount = 0,
   const char *state = nullptr,
   const char *stage = nullptr,
-  const char *requestId = nullptr)
+  const char *requestId = nullptr,
+  int finishedRawTimeMs = -1)
 {
   char payload[TCP_EVENT_MAX_BYTES] = {};
   const size_t length = tcpProtocolSerializeEvent(
     payload, sizeof(payload), chipId, deviceName, event, target, timeMs,
     targetCount, runId, rawTimeMs, missCount, penaltyCount,
-    contextId, sequence, hits, hitCount, state, stage, requestId);
+    contextId, sequence, hits, hitCount, state, stage, requestId, finishedRawTimeMs);
   if (length == 0)
   {
     Serial.println("[TCP] Event exceeds the fixed protocol buffer");
@@ -454,16 +456,19 @@ void tcpClientTick(
 
   // Repeat snapshots so queue saturation or late device approval cannot hide readiness.
   const bool idle = roundControllerIsIdle();
+  const int finishedRawTimeMs = roundControllerGetPendingOfficialRawTimeMs();
   if (protocolSessionState == ProtocolSessionState::Ready &&
-      (statusDirty || idle != lastStatusIdle || currentMillis - lastStatusMs >= 1000))
+      (statusDirty || idle != lastStatusIdle || finishedRawTimeMs != lastStatusRawTimeMs ||
+        currentMillis - lastStatusMs >= 1000))
   {
     if (enqueueEvent(chipId, deviceName, "device_status", -1, 0,
           roundControllerGetTargetCount(), TcpMessageKind::Live,
           nullptr, 0, 0, 0, roundControllerGetContextId(), 0, nullptr, 0,
-          idle ? "standby" : "busy", roundControllerGetStageName(), acceptedContextRequestId))
+          idle ? "standby" : "busy", roundControllerGetStageName(), acceptedContextRequestId, finishedRawTimeMs))
     {
       statusDirty = false;
       lastStatusIdle = idle;
+      lastStatusRawTimeMs = finishedRawTimeMs;
       lastStatusMs = currentMillis;
     }
   }

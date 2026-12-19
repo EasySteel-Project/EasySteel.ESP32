@@ -483,6 +483,11 @@ bool roundControllerIsIdle()
   return currentState == STANDBY;
 }
 
+int roundControllerGetPendingOfficialRawTimeMs()
+{
+  return currentState == FINISHED && isMatchRound() ? static_cast<int>(baseEndTime) : -1;
+}
+
 const char *roundControllerGetStageName()
 {
   return currentStageName;

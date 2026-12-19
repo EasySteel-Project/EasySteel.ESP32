@@ -69,7 +69,7 @@ size_t tcpProtocolSerializeEvent(
   int hitCount = 0,
   const char *state = nullptr,
   const char *stage = nullptr,
-  const char *requestId = nullptr);
+  const char *requestId = nullptr, int finishedRawTimeMs = -1);
 
 /// Parse and validate one server-to-device JSON message.
 /// Unknown v1 events are returned as TcpServerMessageType::Unknown.

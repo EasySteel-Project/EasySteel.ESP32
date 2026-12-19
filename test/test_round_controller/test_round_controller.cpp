@@ -686,6 +686,7 @@ void test_manual_stop_excludes_hits_after_the_sampled_stop_time()
   roundControllerTick(started + 5000);
   TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
   TEST_ASSERT_EQUAL(3, roundControllerGetAutomaticMissCount());
+  TEST_ASSERT_EQUAL(5000, roundControllerGetPendingOfficialRawTimeMs());
   tick(started + 5400);
   edge(stopButton, false);
   click(resetButton);
@@ -700,6 +701,7 @@ void test_late_hits_cannot_create_unconfirmable_raw_time()
 {
   unsigned long began = startRun();
   hit(0, began + 30010); tick(began + 30020);
+  TEST_ASSERT_EQUAL(30000, roundControllerGetPendingOfficialRawTimeMs());
   click(resetButton);
   TEST_ASSERT_EQUAL(30000, testRawTime);
   TEST_ASSERT_EQUAL(30000, testFinalTime);
