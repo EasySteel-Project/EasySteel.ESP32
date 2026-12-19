@@ -729,11 +729,15 @@ void test_manual_stop_excludes_hits_after_the_sampled_stop_time()
   TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
   TEST_ASSERT_EQUAL(3, roundControllerGetAutomaticMissCount());
   TEST_ASSERT_EQUAL(5000, roundControllerGetPendingOfficialRawTimeMs());
+  char runId[TCP_RUN_ID_BYTES];
+  snprintf(runId, sizeof(runId), "%s", roundControllerGetPendingOfficialRunId());
+  TEST_ASSERT_NOT_EQUAL(0, runId[0]);
   tick(started + 5400);
   edge(stopButton, false);
   click(resetButton);
   TEST_ASSERT_EQUAL(1, testCommitCount);
   TEST_ASSERT_EQUAL(5000, testRawTime);
+  TEST_ASSERT_EQUAL_STRING(runId, testCommittedRun.runId);
   TEST_ASSERT_EQUAL(14000, testFinalTime);
   TEST_ASSERT_EQUAL(1, testCommittedRun.hitCount);
   TEST_ASSERT_EQUAL(1000, testCommittedRun.hits[0].timeMs);

@@ -113,13 +113,14 @@ static bool enqueueEvent(
   const char *state = nullptr,
   const char *stage = nullptr,
   const char *requestId = nullptr,
-  int finishedRawTimeMs = -1)
+  int finishedRawTimeMs = -1,
+  const char *pendingRunId = nullptr)
 {
   char payload[TCP_EVENT_MAX_BYTES] = {};
   const size_t length = tcpProtocolSerializeEvent(
     payload, sizeof(payload), chipId, deviceName, event, target, timeMs,
     targetCount, runId, rawTimeMs, missCount, penaltyCount,
-    contextId, sequence, hits, hitCount, state, stage, requestId, finishedRawTimeMs);
+    contextId, sequence, hits, hitCount, state, stage, requestId, finishedRawTimeMs, pendingRunId);
   if (length == 0)
   {
     Serial.println("[TCP] Event exceeds the fixed protocol buffer");
@@ -464,7 +465,8 @@ void tcpClientTick(
     if (enqueueEvent(chipId, deviceName, "device_status", -1, 0,
           roundControllerGetTargetCount(), TcpMessageKind::Live,
           nullptr, 0, 0, 0, roundControllerGetContextId(), 0, nullptr, 0,
-          idle ? "standby" : "busy", roundControllerGetStageName(), acceptedContextRequestId, finishedRawTimeMs))
+          idle ? "standby" : "busy", roundControllerGetStageName(), acceptedContextRequestId,
+          finishedRawTimeMs, roundControllerGetPendingOfficialRunId()))
     {
       statusDirty = false;
       lastStatusIdle = idle;

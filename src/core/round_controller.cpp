@@ -54,6 +54,7 @@ static unsigned long lastRoundTimeMs = 0;                   // Last completed ro
 static int lastRoundPenaltyCount = 0;                       // Last completed round penalty count
 static bool currentRoundIsSoloTraining = false;             // Captured when a round starts with a paired phone and no PC
 static bool confirmationFailed = false;
+static char officialRunId[TCP_RUN_ID_BYTES] = {};
 static char currentStageName[32] = "";                      // Current stage name
 static char currentContextId[48] = "";                      // Opaque match context echoed with confirmed results
 static bool matchSessionActive = false;                     // True when RangeControl is connected or match session is in progress
@@ -214,6 +215,10 @@ static void finishRound(unsigned long totalTimeMs, const char *reason, unsigned 
   automaticMissCount = missedTargets;
   updateResultScore();
   roundResultPrepare(baseEndTime, endTime, automaticMissCount, penaltyCount);
+  if (!roundModeUsesLocalResult(settings->mode, currentRoundIsSoloTraining))
+  {
+    resultOutboxGenerateRunId(officialRunId, sizeof(officialRunId));
+  }
 
   bool trainingHitMask[MAX_TARGETS] = {};
   int trainingTargetIds[MAX_RECORDED_HITS] = {};
@@ -348,7 +353,7 @@ static bool storeOfficialResult(const RoundResult& result)
   {
     return false;
   }
-  if (!resultOutboxCommit(result, currentContextId, settings->targetCount, recordedHits, recordedHitCount))
+  if (!resultOutboxCommit(result, currentContextId, settings->targetCount, recordedHits, recordedHitCount, officialRunId))
   {
     Serial.println("[OUTBOX] Result not accepted; keep the pending result on the device");
     return false;
@@ -486,6 +491,11 @@ bool roundControllerIsIdle()
 int roundControllerGetPendingOfficialRawTimeMs()
 {
   return currentState == FINISHED && isMatchRound() ? static_cast<int>(baseEndTime) : -1;
+}
+
+const char* roundControllerGetPendingOfficialRunId()
+{
+  return roundControllerGetPendingOfficialRawTimeMs() >= 0 ? officialRunId : "";
 }
 
 const char *roundControllerGetStageName()

@@ -24,6 +24,7 @@ void roundControllerSetScreensaverTimeout(int minutes);
 /// Return true while the device is safely idle for configuration or firmware maintenance.
 bool roundControllerIsIdle();
 int roundControllerGetPendingOfficialRawTimeMs();
+const char* roundControllerGetPendingOfficialRunId();
 
 /// Get current round state.
 State roundControllerGetState();

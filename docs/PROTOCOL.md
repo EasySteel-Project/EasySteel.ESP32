@@ -89,6 +89,14 @@ A snapshot is scheduled after capability
 negotiation, acceptance of `match_info`, readiness changes, and every second.
 Snapshots are best effort, never persisted or replayed from the result outbox.
 
+Firmware with live result correlation also sends `pendingRunId`. It is empty
+unless an official result awaits physical confirmation. A snapshot with a pending
+result includes `finishedRawTimeMs`, including zero when measured, while the
+envelope's `timeMs` stays zero. The same run ID identifies the confirmed `end`
+event. This lets a receiver freeze the live clock and distinguish a current
+result from delayed delivery in the same context. The fields are optional in
+Protocol v1 and do not change durable ACK handling.
+
 RangeControl may queue the next selection locally while busy or disconnected. It
 sends `match_info` only after a live `standby` snapshot and retries on subsequent
 standby snapshots until the reported context, stage, and request ID match the queued
