@@ -675,6 +675,30 @@ void test_unconfirmed_result_survives_inactivity_and_failed_commit()
   TEST_ASSERT_FALSE(roundResultIsPending());
 }
 
+void test_provisioning_exit_discards_a_complete_start_press_during_cooldown()
+{
+  RoundLoop loop;
+  testProvisioning = true;
+  loop.setInitialProvisioning(true);
+  auto edgeInLoop = [&](Button& button, bool down) {
+    g_mockPinState = down ? LOW : HIGH;
+    button.update(g_mockMillis);
+    g_mockMillis += 40;
+    button.update(g_mockMillis);
+    loop.tick(g_mockMillis, buttons);
+  };
+  edgeInLoop(stopButton, true);
+  TEST_ASSERT_FALSE(testProvisioning);
+  edgeInLoop(stopButton, false);
+  edgeInLoop(startButton, true);
+  edgeInLoop(startButton, false);
+  g_mockMillis += 400;
+  loop.tick(g_mockMillis, buttons);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  edgeInLoop(startButton, true);
+  TEST_ASSERT_EQUAL(DELAY, roundControllerGetState());
+}
+
 void test_provisioning_advances_the_buzzer_across_the_input_cooldown()
 {
   RoundLoop loop;
@@ -1201,6 +1225,7 @@ int main()
   RUN_TEST(test_offline_drill_timeout_and_discard_never_submit);
   RUN_TEST(test_standalone_competition_after_boot_does_not_queue_results);
   RUN_TEST(test_unconfirmed_result_survives_inactivity_and_failed_commit);
+  RUN_TEST(test_provisioning_exit_discards_a_complete_start_press_during_cooldown);
   RUN_TEST(test_provisioning_advances_the_buzzer_across_the_input_cooldown);
   RUN_TEST(test_manual_stop_excludes_hits_after_the_sampled_stop_time);
   RUN_TEST(test_late_hits_cannot_create_unconfirmable_raw_time);

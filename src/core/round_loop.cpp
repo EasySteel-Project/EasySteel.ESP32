@@ -24,6 +24,9 @@ void RoundLoop::tick(unsigned long now, HwButtons& buttons)
   {
     if (now - cooldownStarted < COOLDOWN_MS)
     {
+      buttons.start.consumeCurrentPress();
+      buttons.stop.consumeCurrentPress();
+      buttons.reset.consumeCurrentPress();
       return;
     }
     coolingDown = false;
@@ -50,7 +53,10 @@ void RoundLoop::tick(unsigned long now, HwButtons& buttons)
   }
 
   // Consume presses during provisioning to avoid stale edges from boot-held buttons.
-  bool anyPressed = buttons.start.wasPressed() || buttons.stop.wasPressed() || buttons.reset.wasPressed();
+  const bool startPressed = buttons.start.wasPressed();
+  const bool stopPressed = buttons.stop.wasPressed();
+  const bool resetPressed = buttons.reset.wasPressed();
+  const bool anyPressed = startPressed || stopPressed || resetPressed;
   if (anyPressed && now > BOOT_GRACE_PERIOD_MS)
   {
     networkStopProvisioningAndSetManual();
