@@ -790,7 +790,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     }
 
     function recordTrainingResult(result) {
-      if (!result || !result.id || result.timeMs <= 0) return true;
+      if (!result || !result.id || !Number.isFinite(result.timeMs) || result.timeMs < 0) return true;
       const existingHistory = loadHistory();
       const existingIndex = existingHistory.findIndex(item => item.id === result.id);
       const existing = existingIndex >= 0 ? existingHistory[existingIndex] : null;
@@ -956,7 +956,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       hist.forEach(h => {
         const splitsStr = (h.hits || []).map(s => (s.target === 0 ? TEXT.stopPlate : TEXT.targetPrefix + s.target) + ':' + (s.splitMs / 1000).toFixed(3)).join(' | ');
         const stageName = getHistoryStageName(h);
-        csv += '"' + h.timestamp + '","' + stageName + '","' + h.modeName + '",' + ((h.rawTimeMs || h.finalTimeMs) / 1000).toFixed(3) + ',' + (h.finalTimeMs / 1000).toFixed(3) + ',' + (h.missCount || 0) + ',"' + splitsStr + '"\n';
+        csv += '"' + h.timestamp + '","' + stageName + '","' + h.modeName + '",' + ((h.rawTimeMs ?? h.finalTimeMs) / 1000).toFixed(3) + ',' + (h.finalTimeMs / 1000).toFixed(3) + ',' + (h.missCount || 0) + ',"' + splitsStr + '"\n';
       });
 
       if (navigator.clipboard) {

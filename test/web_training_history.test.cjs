@@ -87,6 +87,23 @@ test('a late result retains the stage observed for its countdown', () => {
   h.recordTrainingResults({ ...data, state: 'FINISHED', trainingResults: [{ ...run, id: 'unseen', countdownId: 8 }] });
   assert.equal(h.history[0].stageId, '');
 });
+test('zero time is recorded and exported as the raw time after a penalty', () => {
+  const h = harness();
+  const first = { ...run, rawTimeMs: 0, timeMs: 0, penaltyCount: 0, missCount: 0 };
+  h.recordTrainingResult(first);
+  assert.equal(h.history[0].finalTimeMs, 0);
+  h.recordTrainingResult({ ...first, timeMs: 3000, penaltyCount: 1 });
+  h.TEXT.csvHeader = 'header\n';
+  h.getHistoryStageName = () => 'stage-one';
+  h.navigator = {};
+  let csv;
+  h.prompt = (_, value) => { csv = value; };
+  const exportBegin = source.indexOf('    function exportHistoryCSV(');
+  const exportEnd = source.indexOf('    function clearHistory(', exportBegin);
+  vm.runInContext(source.slice(exportBegin, exportEnd), h);
+  h.exportHistoryCSV();
+  assert.match(csv, /,0\.000,3\.000,0,/);
+});
 test('polling does not restore an explicitly deleted entry', () => {
   const h = harness();
   h.recordTrainingResult(run);
