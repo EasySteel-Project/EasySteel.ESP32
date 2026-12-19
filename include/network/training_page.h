@@ -898,7 +898,12 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
       let html = '';
       filtered.forEach(h => {
-        const pText = (h.mode !== 2 && h.penaltyCount > 0) ? ('<span class="hist-penalty">+' + h.penaltyCount + TEXT.missAbbreviation + '</span>') : '';
+        const misses = h.mode === 2 ? 0 : (h.missCount || 0);
+        const procedural = h.mode === 2 ? 0 : Math.max(0, (h.penaltyCount || 0) - misses);
+        const penaltyLabels = [];
+        if (misses > 0) penaltyLabels.push('+' + misses + TEXT.missAbbreviation);
+        if (procedural > 0) penaltyLabels.push('+' + procedural + 'P');
+        const pText = penaltyLabels.length > 0 ? '<span class="hist-penalty">' + penaltyLabels.join(' ') + '</span>' : '';
         const stageName = (h.mode === 2) ? '' : getHistoryStageName(h);
         const stageText = stageName ? ('<span class="hist-tag">' + stageName + '</span> ') : '';
         const noHitText = (h.mode === 2 && (!h.hits || h.hits.length === 0)) ? (' <span class="hist-penalty">' + TEXT.noHits + '</span>') : '';

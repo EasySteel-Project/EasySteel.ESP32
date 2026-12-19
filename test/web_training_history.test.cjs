@@ -59,6 +59,23 @@ test('one poll stores both retained results and later preserves a cleared histor
   h.recordTrainingResults(data);
   assert.equal(h.history.length, 0);
 });
+test('phone history labels a manual penalty without a Miss as procedural', () => {
+  const renderBegin = source.indexOf('    function renderHistoryUI(');
+  const renderEnd = source.indexOf('    function toggleHistSplits(', renderBegin);
+  const h = harness();
+  const elements = new Map();
+  h.TEXT.missAbbreviation = 'M';
+  h.historyFilter = 'all';
+  h.getHistoryStageName = () => 'stage-one';
+  h.document = { getElementById(id) {
+    if (!elements.has(id)) elements.set(id, {});
+    return elements.get(id);
+  } };
+  vm.runInContext(source.slice(renderBegin, renderEnd), h);
+  h.recordTrainingResult({ ...run, missCount: 0, penaltyCount: 1 });
+  assert.match(elements.get('hist-list').innerHTML, /\+1P/);
+  assert.doesNotMatch(elements.get('hist-list').innerHTML, /\+1M/);
+});
 test('polling does not restore an explicitly deleted entry', () => {
   const h = harness();
   h.recordTrainingResult(run);

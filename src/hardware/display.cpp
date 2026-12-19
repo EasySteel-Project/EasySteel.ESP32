@@ -429,7 +429,7 @@ void displayUpdateFinished(const char *timeStr, int penaltyCount, const bool hit
   if (penaltyCount > 0)
   {
     char penBuf[16];
-    snprintf(penBuf, sizeof(penBuf), STR_PENALTY_MISS_FORMAT, penaltyCount * 3);
+    snprintf(penBuf, sizeof(penBuf), STR_PENALTY_FORMAT, penaltyCount * 3);
     oled.setCursor(128 - (int)strlen(penBuf) * 6, 12);
     oled.print(penBuf);
   }

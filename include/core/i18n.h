@@ -56,7 +56,7 @@ struct DisplayStrings
   const char *hitStopFormat;
   const char *hitTargetFormat;
   const char *splitPrefix;
-  const char *penaltyMissFormat;
+  const char *penaltyFormat;
   const char *lastTimeFormat;
   const char *lastTimePenaltyFormat;
   const char *timeFormat;

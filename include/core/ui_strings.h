@@ -48,7 +48,7 @@
 #define STR_HIT_STOP_FORMAT i18n().hitStopFormat
 #define STR_HIT_TARGET_FORMAT i18n().hitTargetFormat
 #define STR_SPLIT_PREFIX i18n().splitPrefix
-#define STR_PENALTY_MISS_FORMAT i18n().penaltyMissFormat
+#define STR_PENALTY_FORMAT i18n().penaltyFormat
 #define STR_LAST_TIME_FORMAT i18n().lastTimeFormat
 #define STR_LAST_TIME_PENALTY_FORMAT i18n().lastTimePenaltyFormat
 #define STR_TIME_FORMAT i18n().timeFormat
