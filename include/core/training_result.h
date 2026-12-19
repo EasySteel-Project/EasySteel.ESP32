@@ -1,6 +1,9 @@
 #pragma once
 
 #include "domain_limits.h"
+#include <cstddef>
+
+constexpr std::size_t TRAINING_RESULT_HISTORY_CAPACITY = 4;
 
 
 struct TrainingHit
@@ -42,6 +45,9 @@ void trainingResultPublish(
 
 /// Copy the latest completed run. Returns false until a run has finished.
 bool trainingResultGet(TrainingResult &result);
+
+/// Copy retained runs in chronological order, keeping the newest if capacity is smaller.
+std::size_t trainingResultCopyRecent(TrainingResult* results, std::size_t capacity);
 
 /// Correct the latest run without changing its identity or chronological hits.
 void trainingResultUpdateScore(unsigned long timeMs, int missCount, int penaltyCount);

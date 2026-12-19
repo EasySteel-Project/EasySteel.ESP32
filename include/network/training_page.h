@@ -789,14 +789,14 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     }
 
     function recordTrainingResult(result) {
-      if (!result || !result.id || result.timeMs <= 0) return;
+      if (!result || !result.id || result.timeMs <= 0) return true;
       const existingHistory = loadHistory();
       const existingIndex = existingHistory.findIndex(item => item.id === result.id);
       const existing = existingIndex >= 0 ? existingHistory[existingIndex] : null;
       if (existing && existing.finalTimeMs === result.timeMs &&
-          existing.penaltyCount === result.penaltyCount && existing.missCount === result.missCount) return;
+          existing.penaltyCount === result.penaltyCount && existing.missCount === result.missCount) return true;
       // Preserve explicit local deletion when the device still publishes the same run.
-      if (!existing && result.id === lastRecordedRoundId) return;
+      if (!existing && result.id === lastRecordedRoundId) return true;
       const now = new Date();
       const timeStr = now.toLocaleString([], {
         year: 'numeric', month: '2-digit', day: '2-digit',
@@ -822,12 +822,31 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       const hist = existingHistory;
       if (existingIndex >= 0) hist[existingIndex] = run;
       else hist.unshift(run);
-      if (!saveHistory(hist)) return;
-      lastRecordedRoundId = result.id;
-      try {
-        localStorage.setItem('es_last_result_id', result.id);
-      } catch (e) {}
+      if (!saveHistory(hist)) return false;
+      if (!existing) {
+        lastRecordedRoundId = result.id;
+        try {
+          localStorage.setItem('es_last_result_id', result.id);
+        } catch (e) {}
+      }
       renderHistoryUI();
+      return true;
+    }
+
+    function recordTrainingResults(data) {
+      if (!data.isController) return;
+      if (!Array.isArray(data.trainingResults)) {
+        recordTrainingResult(data.trainingResult);
+        return;
+      }
+
+      const historyIds = new Set(loadHistory().map(item => item.id));
+      const lastRecordedIndex = data.trainingResults.findIndex(item => item.id === lastRecordedRoundId);
+      for (const [index, result] of data.trainingResults.entries()) {
+        // Keep explicit deletions even when the timer still retains those runs.
+        if (index <= lastRecordedIndex && !historyIds.has(result.id)) continue;
+        if (!recordTrainingResult(result)) break;
+      }
     }
 
     function setHistoryFilter(mode, btn) {
@@ -1112,9 +1131,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
           }
 
           // Store each ESP-published training result exactly once on the paired phone.
-          if (data.isController && data.trainingResult) {
-            recordTrainingResult(data.trainingResult);
-          }
+          recordTrainingResults(data);
           lastState = data.state;
 
           // Timer display

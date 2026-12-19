@@ -776,6 +776,15 @@ void test_training_penalty_correction_preserves_id_and_updates_score()
   startRun();
   TEST_ASSERT_TRUE(roundControllerGetLatestTrainingResult(corrected));
   TEST_ASSERT_EQUAL(16000, corrected.timeMs);
+  const unsigned long secondStarted = g_mockMillis;
+  hit(0, secondStarted + 2000);
+  tick(secondStarted + 2000);
+  TrainingResult retained[TRAINING_RESULT_HISTORY_CAPACITY];
+  TEST_ASSERT_EQUAL(2, trainingResultCopyRecent(retained, TRAINING_RESULT_HISTORY_CAPACITY));
+  TEST_ASSERT_EQUAL_STRING(original.id, retained[0].id);
+  TEST_ASSERT_EQUAL(16000, retained[0].timeMs);
+  TEST_ASSERT_EQUAL(2000, retained[1].rawTimeMs);
+  TEST_ASSERT_EQUAL(14000, retained[1].timeMs);
 }
 
 void test_reaction_drill_preserves_phone_training_result_and_match_context()

@@ -69,8 +69,8 @@ struct StateSnapshot
   int targetIds[MAX_RECORDED_HITS] = {};
   unsigned long splitTimes[MAX_RECORDED_HITS] = {};
   int hitCount = 0;
-  TrainingResult trainingResult = {};
-  bool hasTrainingResult = false;
+  TrainingResult trainingResults[TRAINING_RESULT_HISTORY_CAPACITY] = {};
+  size_t trainingResultCount = 0;
   RemoteControlState remoteState = RemoteControlState::Disabled;
   bool pcConnected = false;
   char token[REMOTE_SESSION_TOKEN_LENGTH + 1] = "";
@@ -98,7 +98,7 @@ void webServerPublishState()
   snapshot.autoMissCount = roundControllerGetAutomaticMissCount();
   roundControllerGetHitMask(snapshot.hitMask, MAX_TARGETS);
   snapshot.hitCount = roundControllerGetRecordedHits(snapshot.targetIds, snapshot.splitTimes, MAX_RECORDED_HITS);
-  snapshot.hasTrainingResult = roundControllerGetLatestTrainingResult(snapshot.trainingResult);
+  snapshot.trainingResultCount = trainingResultCopyRecent(snapshot.trainingResults, TRAINING_RESULT_HISTORY_CAPACITY);
   snapshot.remoteState = remoteControlGetState();
   snapshot.pcConnected = remoteControlIsPcConnected();
   remoteControlCopySessionToken(snapshot.token, sizeof(snapshot.token));
@@ -461,6 +461,22 @@ static const char *remoteControlStateName(RemoteControlState state)
   return "disabled";
 }
 
+static bool appendTrainingResultJson(char* buffer, size_t capacity, int& offset, const TrainingResult& result)
+{
+  bool complete = appendJson(buffer, capacity, offset,
+    "{\"id\":\"%s\",\"rawTimeMs\":%lu,\"timeMs\":%lu,\"mode\":%d,\"targetCount\":%d,\"missCount\":%d,\"penaltyCount\":%d,\"hitMask\":[%s,%s,%s,%s,%s],\"hits\":[",
+    result.id, result.rawTimeMs, result.timeMs, result.mode, result.targetCount, result.missCount, result.penaltyCount,
+    result.hitMask[0] ? "true" : "false", result.hitMask[1] ? "true" : "false",
+    result.hitMask[2] ? "true" : "false", result.hitMask[3] ? "true" : "false",
+    result.hitMask[4] ? "true" : "false");
+  for (int index = 0; complete && index < result.hitCount; ++index)
+  {
+    complete = appendJson(buffer, capacity, offset, "%s{\"target\":%d,\"splitMs\":%lu}",
+      index == 0 ? "" : ",", result.hits[index].targetId, result.hits[index].splitTimeMs);
+  }
+  return complete && appendJson(buffer, capacity, offset, "]}");
+}
+
 static void handleApiState(AsyncWebServerRequest *request)
 {
 
@@ -511,7 +527,7 @@ static void handleApiState(AsyncWebServerRequest *request)
   const unsigned long *splitTimes = snapshot.splitTimes;
   int hitCount = snapshot.hitCount;
 
-  char jsonBuf[2048];
+  char jsonBuf[2048 + TRAINING_RESULT_HISTORY_CAPACITY * 768];
   int offset = 0;
   bool complete = appendJson(
     jsonBuf,
@@ -548,45 +564,18 @@ static void handleApiState(AsyncWebServerRequest *request)
     );
   }
 
+  const size_t resultCount = isController ? snapshot.trainingResultCount : 0;
   complete = complete && appendJson(jsonBuf, sizeof(jsonBuf), offset, "],\"trainingResult\":");
-  const TrainingResult &trainingResult = snapshot.trainingResult;
-  if (complete && isController && snapshot.hasTrainingResult)
+  complete = complete && (resultCount > 0
+    ? appendTrainingResultJson(jsonBuf, sizeof(jsonBuf), offset, snapshot.trainingResults[resultCount - 1])
+    : appendJson(jsonBuf, sizeof(jsonBuf), offset, "null"));
+  complete = complete && appendJson(jsonBuf, sizeof(jsonBuf), offset, ",\"trainingResults\":[");
+  for (size_t index = 0; complete && index < resultCount; ++index)
   {
-    complete = appendJson(
-      jsonBuf,
-      sizeof(jsonBuf),
-      offset,
-      "{\"id\":\"%s\",\"rawTimeMs\":%lu,\"timeMs\":%lu,\"mode\":%d,\"targetCount\":%d,\"missCount\":%d,\"penaltyCount\":%d,\"hitMask\":[%s,%s,%s,%s,%s],\"hits\":[",
-      trainingResult.id,
-      trainingResult.rawTimeMs,
-      trainingResult.timeMs,
-      trainingResult.mode,
-      trainingResult.targetCount,
-      trainingResult.missCount,
-      trainingResult.penaltyCount,
-      trainingResult.hitMask[0] ? "true" : "false",
-      trainingResult.hitMask[1] ? "true" : "false",
-      trainingResult.hitMask[2] ? "true" : "false",
-      trainingResult.hitMask[3] ? "true" : "false",
-      trainingResult.hitMask[4] ? "true" : "false");
-    for (int hitIndex = 0; complete && hitIndex < trainingResult.hitCount; hitIndex++)
-    {
-      complete = appendJson(
-        jsonBuf,
-        sizeof(jsonBuf),
-        offset,
-        "%s{\"target\":%d,\"splitMs\":%lu}",
-        hitIndex > 0 ? "," : "",
-        trainingResult.hits[hitIndex].targetId,
-        trainingResult.hits[hitIndex].splitTimeMs);
-    }
-    complete = complete && appendJson(jsonBuf, sizeof(jsonBuf), offset, "]}");
+    complete = (index == 0 || appendJson(jsonBuf, sizeof(jsonBuf), offset, ",")) &&
+      appendTrainingResultJson(jsonBuf, sizeof(jsonBuf), offset, snapshot.trainingResults[index]);
   }
-  else if (complete)
-  {
-    complete = appendJson(jsonBuf, sizeof(jsonBuf), offset, "null");
-  }
-  complete = complete && appendJson(jsonBuf, sizeof(jsonBuf), offset, "}");
+  complete = complete && appendJson(jsonBuf, sizeof(jsonBuf), offset, "]}");
 
   if (!complete)
   {

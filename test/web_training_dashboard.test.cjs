@@ -44,7 +44,7 @@ function harness() {
     showRequestError() {},
     playBeep() {},
     cancelScheduledStartBeep() {},
-    recordTrainingResult() {},
+    recordTrainingResults() {},
     setTimeout(callback, delay) {
       timers.set(++nextTimer, { callback, delay });
       return nextTimer;

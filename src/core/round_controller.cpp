@@ -200,10 +200,6 @@ static void updateResultScore()
   lastRoundTimeMs = endTime;
   lastRoundPenaltyCount = penaltyCount;
   roundResultUpdate(baseEndTime, endTime, automaticMissCount, penaltyCount);
-  if (currentRoundIsSoloTraining)
-  {
-    trainingResultUpdateScore(endTime, automaticMissCount, penaltyCount);
-  }
 }
 
 static void finishRound(unsigned long totalTimeMs, const char *reason, unsigned long currentMillis, int missedTargets)
@@ -929,6 +925,10 @@ void roundControllerTick(unsigned long currentMillis)
       penaltyCount = stop == PressAction::Long || penaltyCount >= 10 || penaltyCount < automaticMissCount
         ? automaticMissCount : penaltyCount + 1;
       updateResultScore();
+      if (currentRoundIsSoloTraining)
+      {
+        trainingResultUpdateScore(endTime, automaticMissCount, penaltyCount);
+      }
       displayCycleIndex = 0;
       buzzerPlay(stop == PressAction::Long ? BuzzerPattern::DoubleShort : BuzzerPattern::MenuClick, currentMillis);
       updateFinishedDisplay();

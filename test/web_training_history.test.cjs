@@ -49,6 +49,16 @@ test('a failed history write leaves the result eligible for retry', () => {
   assert.equal(h.history.length, 1);
   assert.equal(h.lastRecordedRoundId, run.id);
 });
+test('one poll stores both retained results and later preserves a cleared history', () => {
+  const h = harness();
+  const second = { ...run, id: 'two', rawTimeMs: 2000, timeMs: 14000 };
+  const data = { isController: true, trainingResults: [run, second] };
+  h.recordTrainingResults(data);
+  assert.deepEqual(Array.from(h.history, item => item.id), ['two', 'one']);
+  h.history = [];
+  h.recordTrainingResults(data);
+  assert.equal(h.history.length, 0);
+});
 test('polling does not restore an explicitly deleted entry', () => {
   const h = harness();
   h.recordTrainingResult(run);

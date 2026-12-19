@@ -110,7 +110,7 @@ The result remains strictly on the device for inspection by the Range Officer:
 
 The displayed result time (including penalties) is capped at 30.0 seconds. An unconfirmed result remains visible in `FINISHED` until physical confirmation or discard; the screensaver only applies in `STANDBY`.
 
-For a Competition round started while a Solo Training phone is paired, the ESP32 publishes a stable volatile training result ID with raw/final time, mode, misses, hit mask, and chronological splits. The phone stores one entry per ID in LocalStorage. Physical penalty corrections update that entry in place, preserving its original timestamp and selected stage. An explicitly deleted entry is not restored by polling. Mobile Start begins the next run, and mobile Reset returns to `STANDBY`; neither action submits the pending result to the official result outbox.
+For a Competition round started while a Solo Training phone is paired, the ESP32 publishes a stable volatile training result ID with raw/final time, mode, misses, hit mask, and chronological splits. It exposes the most recent four results in order, even if the phone misses a poll. The phone stores one entry per ID in LocalStorage. Physical penalty corrections update that entry in place, preserving its original timestamp and selected stage. An explicitly deleted entry is not restored by polling. Mobile Start begins the next run, and mobile Reset returns to `STANDBY`; neither action submits the pending result to the official result outbox.
 
 ## 4. Competition and local Reaction Drill
 
@@ -247,7 +247,7 @@ Run from the repository root:
 
 ```powershell
 pio test -e native
-node --test test/web_training_history.test.cjs
+node --test test/web_training_history.test.cjs test/web_training_dashboard.test.cjs
 pio run -e esp32dev
 pio check -e esp32dev --skip-packages
 ```

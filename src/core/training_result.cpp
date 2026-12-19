@@ -4,15 +4,21 @@
 #include <stdio.h>
 #include <string.h>
 
-static TrainingResult latestResult = {};
+static TrainingResult history[TRAINING_RESULT_HISTORY_CAPACITY] = {};
+static std::size_t nextResult = 0;
+static std::size_t resultCount = 0;
 static unsigned long resultRevision = 0;
-static bool resultAvailable = false;
+
+static std::size_t latestIndex()
+{
+  return (nextResult + TRAINING_RESULT_HISTORY_CAPACITY - 1) % TRAINING_RESULT_HISTORY_CAPACITY;
+}
 
 void trainingResultReset()
 {
-  memset(&latestResult, 0, sizeof(latestResult));
+  nextResult = 0;
+  resultCount = 0;
   resultRevision = 0;
-  resultAvailable = false;
 }
 
 void trainingResultPublish(
@@ -28,7 +34,8 @@ void trainingResultPublish(
   const unsigned long *splitTimes,
   int hitCount)
 {
-  memset(&latestResult, 0, sizeof(latestResult));
+  TrainingResult& latestResult = history[nextResult];
+  latestResult = {};
   resultRevision++;
   snprintf(latestResult.id, sizeof(latestResult.id), "%08lx-%08lx", nonce, resultRevision);
   latestResult.rawTimeMs = rawTimeMs;
@@ -63,23 +70,32 @@ void trainingResultPublish(
     latestResult.hits[hitIndex] = {targetIds[hitIndex], splitTimes[hitIndex]};
   }
 
-  resultAvailable = true;
+  nextResult = (nextResult + 1) % TRAINING_RESULT_HISTORY_CAPACITY;
+  if (resultCount < TRAINING_RESULT_HISTORY_CAPACITY) { ++resultCount; }
 }
 
 bool trainingResultGet(TrainingResult &result)
 {
-  if (!resultAvailable)
-  {
-    return false;
-  }
-
-  result = latestResult;
+  if (resultCount == 0) { return false; }
+  result = history[latestIndex()];
   return true;
+}
+
+std::size_t trainingResultCopyRecent(TrainingResult* results, std::size_t capacity)
+{
+  const std::size_t copied = resultCount < capacity ? resultCount : capacity;
+  const std::size_t start = (nextResult + TRAINING_RESULT_HISTORY_CAPACITY - copied) % TRAINING_RESULT_HISTORY_CAPACITY;
+  for (std::size_t index = 0; index < copied; ++index)
+  {
+    results[index] = history[(start + index) % TRAINING_RESULT_HISTORY_CAPACITY];
+  }
+  return copied;
 }
 
 void trainingResultUpdateScore(unsigned long timeMs, int missCount, int penaltyCount)
 {
-  if (!resultAvailable) { return; }
+  if (resultCount == 0) { return; }
+  TrainingResult& latestResult = history[latestIndex()];
   latestResult.timeMs = timeMs;
   latestResult.missCount = missCount;
   latestResult.penaltyCount = penaltyCount;
