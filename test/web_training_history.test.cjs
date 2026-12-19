@@ -12,8 +12,11 @@ function harness() {
     TEXT: { modeCompetition: 'Competition', modeAllTargets: 'All Targets', modeDrill: 'Reaction Drill' },
     localStorage: { setItem() {} },
   };
-  sandbox.loadHistory = () => sandbox.history;
-  sandbox.saveHistory = history => { sandbox.history = history; };
+  sandbox.loadHistory = () => sandbox.history.map(item => ({ ...item }));
+  sandbox.saveHistory = history => {
+    sandbox.history = history;
+    return true;
+  };
   sandbox.renderHistoryUI = () => { sandbox.renders++; };
   vm.createContext(sandbox);
   vm.runInContext(source.slice(begin, end), sandbox);
@@ -33,6 +36,18 @@ test('penalty correction updates one history entry while preserving stage and ti
   assert.equal(h.history[0].stageId, 'stage-one');
   h.recordTrainingResult({ ...run, timeMs: 16000, penaltyCount: 5 });
   assert.equal(h.renders, 2);
+});
+test('a failed history write leaves the result eligible for retry', () => {
+  const h = harness();
+  const save = h.saveHistory;
+  h.saveHistory = () => false;
+  h.recordTrainingResult(run);
+  assert.equal(h.history.length, 0);
+  assert.equal(h.lastRecordedRoundId, '');
+  h.saveHistory = save;
+  h.recordTrainingResult(run);
+  assert.equal(h.history.length, 1);
+  assert.equal(h.lastRecordedRoundId, run.id);
 });
 test('polling does not restore an explicitly deleted entry', () => {
   const h = harness();

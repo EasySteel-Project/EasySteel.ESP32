@@ -779,7 +779,10 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     function saveHistory(hist) {
       try {
         localStorage.setItem('es_history', JSON.stringify(hist.slice(0, 100)));
-      } catch (e) {}
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
 
     function recordTrainingResult(result) {
@@ -816,9 +819,11 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       const hist = existingHistory;
       if (existingIndex >= 0) hist[existingIndex] = run;
       else hist.unshift(run);
-      saveHistory(hist);
+      if (!saveHistory(hist)) return;
       lastRecordedRoundId = result.id;
-      localStorage.setItem('es_last_result_id', result.id);
+      try {
+        localStorage.setItem('es_last_result_id', result.id);
+      } catch (e) {}
       renderHistoryUI();
     }
 
