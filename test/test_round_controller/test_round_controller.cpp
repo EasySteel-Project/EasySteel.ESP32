@@ -1014,6 +1014,21 @@ void test_menu_cancel_restores_all_values_and_language_preview()
   TEST_ASSERT_EQUAL(Language::DE, roundSettings.language);
 }
 
+void test_target_count_save_failure_restores_value_and_shows_error()
+{
+  enterSettings();
+  click(resetButton);
+  click(stopButton);
+  Preferences::failOpen = true;
+  const int buzzerBefore = testBuzzerHighCount;
+  click(resetButton);
+  Preferences::failOpen = false;
+  TEST_ASSERT_EQUAL(buzzerBefore, testBuzzerHighCount);
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxStorageError, testConfirmationTitle);
+  TEST_ASSERT_EQUAL(5, roundSettings.targetCount);
+  TEST_ASSERT_EQUAL(5, storageLoadTargetCount());
+}
+
 void test_menu_apply_persists_and_later_cancel_keeps_applied_value()
 {
   enterSettings();
@@ -1207,6 +1222,7 @@ int main()
   RUN_TEST(test_maintenance_clear_requires_selection_and_can_be_cancelled);
   RUN_TEST(test_releasing_discard_warning_keeps_result_and_allows_confirmation);
   RUN_TEST(test_menu_cancel_restores_all_values_and_language_preview);
+  RUN_TEST(test_target_count_save_failure_restores_value_and_shows_error);
   RUN_TEST(test_menu_apply_persists_and_later_cancel_keeps_applied_value);
   RUN_TEST(test_context_changes_only_in_standby_and_preserves_pending_result);
   RUN_TEST(test_standby_reset_reports_idle_without_changing_context_or_submitting);

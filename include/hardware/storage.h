@@ -15,7 +15,7 @@ void storageClearDevice();
 
 // --- Round Settings ---
 int storageLoadTargetCount();
-void storageSaveTargetCount(int count);
+bool storageSaveTargetCount(int count);
 int storageLoadRoundMode();
 void storageSaveRoundMode(int mode);
 int storageLoadScreensaverTimeout();

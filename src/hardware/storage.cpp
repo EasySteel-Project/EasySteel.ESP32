@@ -127,11 +127,12 @@ int storageLoadTargetCount()
   return count;
 }
 
-void storageSaveTargetCount(int count)
+bool storageSaveTargetCount(int count)
 {
-  prefs.begin("easysteel", false);
-  prefs.putInt("targets", count);
+  if (!prefs.begin("easysteel", false)) { return false; }
+  const bool saved = prefs.putInt("targets", count) == sizeof(count);
   prefs.end();
+  return saved;
 }
 
 int storageLoadRoundMode()

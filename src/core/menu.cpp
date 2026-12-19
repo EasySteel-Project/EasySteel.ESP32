@@ -22,6 +22,7 @@ enum MenuState
   MENU_STATE_MAIN_CAT,
   MENU_STATE_TARGET_MENU,
   MENU_STATE_TARGET_COUNT_EDIT,
+  MENU_STATE_TARGET_COUNT_SAVE_ERROR,
   MENU_STATE_PREP_DELAY_EDIT,
   MENU_STATE_SCREENSAVER_EDIT,
   MENU_STATE_LANGUAGE_EDIT,
@@ -79,7 +80,6 @@ static void waitForMenuFeedback(unsigned long durationMs)
 
 static void saveSettings(const RoundSettings& settings)
 {
-  storageSaveTargetCount(settings.targetCount);
   storageSaveScreensaverTimeout(settings.screensaverTimeout);
   storageSavePreparationDelay(settings.preparationDelay);
   storageSaveLanguage(static_cast<int>(settings.language));
@@ -166,6 +166,10 @@ static void menuUpdateDisplay(const RoundSettings& settings, unsigned long uptim
     displayUpdateValueEdit(STR_TITLE_TARGET_COUNT, STR_PARAM_TARGET_COUNT, valStr, STR_EDIT_CANCEL, STR_FOOTER_EDIT);
     break;
   }
+
+  case MENU_STATE_TARGET_COUNT_SAVE_ERROR:
+    displayUpdateConfirmation(STR_OUTBOX_STORAGE_ERROR, STR_PARAM_TARGET_COUNT, "", STR_FOOTER_BACK);
+    break;
 
   case MENU_STATE_PREP_DELAY_EDIT:
   {
@@ -431,6 +435,11 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
       currentState = MENU_STATE_TARGET_MENU;
       displayNeedsUpdate = true;
     }
+    else if (currentState == MENU_STATE_TARGET_COUNT_SAVE_ERROR)
+    {
+      currentState = MENU_STATE_TARGET_MENU;
+      displayNeedsUpdate = true;
+    }
     else if (currentState == MENU_STATE_REMOTE_PAIRING)
     {
       remoteControlDisable();
@@ -569,8 +578,23 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
       }
       if (resetShortPress)
       {
-        storageSaveTargetCount(settings.targetCount);
-        buzzerPlay(BuzzerPattern::Confirm, currentMillis);
+        if (storageSaveTargetCount(settings.targetCount))
+        {
+          buzzerPlay(BuzzerPattern::Confirm, currentMillis);
+          currentState = MENU_STATE_TARGET_MENU;
+        }
+        else
+        {
+          settings.targetCount = editOriginalValue;
+          currentState = MENU_STATE_TARGET_COUNT_SAVE_ERROR;
+        }
+        displayNeedsUpdate = true;
+      }
+      break;
+
+    case MENU_STATE_TARGET_COUNT_SAVE_ERROR:
+      if (resetShortPress)
+      {
         currentState = MENU_STATE_TARGET_MENU;
         displayNeedsUpdate = true;
       }
