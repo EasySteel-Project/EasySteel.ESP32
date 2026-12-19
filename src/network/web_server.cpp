@@ -464,8 +464,8 @@ static const char *remoteControlStateName(RemoteControlState state)
 static bool appendTrainingResultJson(char* buffer, size_t capacity, int& offset, const TrainingResult& result)
 {
   bool complete = appendJson(buffer, capacity, offset,
-    "{\"id\":\"%s\",\"rawTimeMs\":%lu,\"timeMs\":%lu,\"mode\":%d,\"targetCount\":%d,\"missCount\":%d,\"penaltyCount\":%d,\"hitMask\":[%s,%s,%s,%s,%s],\"hits\":[",
-    result.id, result.rawTimeMs, result.timeMs, result.mode, result.targetCount, result.missCount, result.penaltyCount,
+    "{\"id\":\"%s\",\"countdownId\":%lu,\"rawTimeMs\":%lu,\"timeMs\":%lu,\"mode\":%d,\"targetCount\":%d,\"missCount\":%d,\"penaltyCount\":%d,\"hitMask\":[%s,%s,%s,%s,%s],\"hits\":[",
+    result.id, result.countdownId, result.rawTimeMs, result.timeMs, result.mode, result.targetCount, result.missCount, result.penaltyCount,
     result.hitMask[0] ? "true" : "false", result.hitMask[1] ? "true" : "false",
     result.hitMask[2] ? "true" : "false", result.hitMask[3] ? "true" : "false",
     result.hitMask[4] ? "true" : "false");

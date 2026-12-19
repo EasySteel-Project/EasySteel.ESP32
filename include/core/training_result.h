@@ -15,6 +15,7 @@ struct TrainingHit
 struct TrainingResult
 {
   char id[24];
+  unsigned long countdownId;
   unsigned long rawTimeMs;
   unsigned long timeMs;
   int mode;
@@ -41,7 +42,8 @@ void trainingResultPublish(
   const bool *hitMask,
   const int *targetIds,
   const unsigned long *splitTimes,
-  int hitCount);
+  int hitCount,
+  unsigned long countdownId = 0);
 
 /// Copy the latest completed run. Returns false until a run has finished.
 bool trainingResultGet(TrainingResult &result);

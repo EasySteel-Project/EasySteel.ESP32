@@ -8,7 +8,7 @@ const begin = source.indexOf('    function recordTrainingResult(');
 const end = source.indexOf('    function setHistoryFilter(', begin);
 function harness() {
   const sandbox = {
-    history: [], lastRecordedRoundId: '', selectedStageId: 'stage-one', renders: 0,
+    history: [], lastRecordedRoundId: '', selectedStageId: 'stage-one', renders: 0, stageByCountdown: new Map(),
     TEXT: { modeCompetition: 'Competition', modeAllTargets: 'All Targets', modeDrill: 'Reaction Drill' },
     localStorage: { setItem() {} },
   };
@@ -75,6 +75,17 @@ test('phone history labels a manual penalty without a Miss as procedural', () =>
   h.recordTrainingResult({ ...run, missCount: 0, penaltyCount: 1 });
   assert.match(elements.get('hist-list').innerHTML, /\+1P/);
   assert.doesNotMatch(elements.get('hist-list').innerHTML, /\+1M/);
+});
+test('a late result retains the stage observed for its countdown', () => {
+  const h = harness();
+  const data = { isController: true, mode: 0, countdownId: 7 };
+  h.recordTrainingResults({ ...data, state: 'DELAY' });
+  h.selectedStageId = 'stage-two';
+  h.recordTrainingResults({ ...data, state: 'RUNNING' });
+  h.recordTrainingResults({ ...data, state: 'FINISHED', trainingResults: [{ ...run, countdownId: 7 }] });
+  assert.equal(h.history[0].stageId, 'stage-one');
+  h.recordTrainingResults({ ...data, state: 'FINISHED', trainingResults: [{ ...run, id: 'unseen', countdownId: 8 }] });
+  assert.equal(h.history[0].stageId, '');
 });
 test('polling does not restore an explicitly deleted entry', () => {
   const h = harness();

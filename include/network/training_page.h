@@ -495,6 +495,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
     let historyFilter = 'all';
     let selectedStageId = loadSelectedStageId();
+    const stageByCountdown = new Map();
 
     function findStage(stageId) {
       return STAGES.find(stage => stage.id === stageId);
@@ -803,11 +804,12 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         hour: '2-digit', minute:'2-digit', second:'2-digit'
       });
       const modeNames = [TEXT.modeCompetition, TEXT.modeAllTargets, TEXT.modeDrill];
+      const stageAtStart = result.countdownId > 0 ? (stageByCountdown.get(result.countdownId) ?? '') : selectedStageId;
 
       const run = {
         id: result.id,
         timestamp: existing ? existing.timestamp : timeStr,
-        stageId: existing ? existing.stageId : ((result.mode === 2) ? '' : selectedStageId),
+        stageId: existing ? existing.stageId : (result.mode === 2 ? '' : stageAtStart),
         mode: result.mode,
         modeName: modeNames[result.mode] || TEXT.unknown,
         rawTimeMs: result.rawTimeMs,
@@ -835,6 +837,11 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
     function recordTrainingResults(data) {
       if (!data.isController) return;
+      if (data.mode !== 2 && (data.state === 'DELAY' || data.state === 'RUNNING') &&
+          data.countdownId > 0 && !stageByCountdown.has(data.countdownId)) {
+        stageByCountdown.set(data.countdownId, selectedStageId);
+        if (stageByCountdown.size > 16) stageByCountdown.delete(stageByCountdown.keys().next().value);
+      }
       if (!Array.isArray(data.trainingResults)) {
         recordTrainingResult(data.trainingResult);
         return;
@@ -1011,6 +1018,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         });
         if (result.success && result.token) {
           remoteToken = result.token;
+          stageByCountdown.clear();
           sessionStorage.setItem('es_remote_token', remoteToken);
           input.value = '';
           showRequestError('');

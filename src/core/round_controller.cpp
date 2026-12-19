@@ -241,7 +241,8 @@ static void finishRound(unsigned long totalTimeMs, const char *reason, unsigned 
       trainingHitMask,
       trainingTargetIds,
       trainingSplitTimes,
-      recordedHitCount);
+      recordedHitCount,
+      countdownId);
   }
 
   displayCycleIndex = 0;

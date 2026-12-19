@@ -32,12 +32,14 @@ void trainingResultPublish(
   const bool *hitMask,
   const int *targetIds,
   const unsigned long *splitTimes,
-  int hitCount)
+  int hitCount,
+  unsigned long countdownId)
 {
   TrainingResult& latestResult = history[nextResult];
   latestResult = {};
   resultRevision++;
   snprintf(latestResult.id, sizeof(latestResult.id), "%08lx-%08lx", nonce, resultRevision);
+  latestResult.countdownId = countdownId;
   latestResult.rawTimeMs = rawTimeMs;
   latestResult.timeMs = timeMs;
   latestResult.mode = mode;
