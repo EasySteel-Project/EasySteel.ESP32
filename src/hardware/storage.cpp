@@ -121,14 +121,25 @@ void storageClearDevice()
 
 int storageLoadTargetCount()
 {
-  prefs.begin("easysteel", true);
+  if (!prefs.begin("easysteel", true))
+  {
+    return MAX_TARGETS;
+  }
   int count = prefs.getInt("targets", MAX_TARGETS);
   prefs.end();
+  if (count < 1 || count > MAX_TARGETS)
+  {
+    return MAX_TARGETS;
+  }
   return count;
 }
 
 bool storageSaveTargetCount(int count)
 {
+  if (count < 1 || count > MAX_TARGETS)
+  {
+    return false;
+  }
   if (!prefs.begin("easysteel", false)) { return false; }
   const bool saved = prefs.putInt("targets", count) == sizeof(count);
   prefs.end();

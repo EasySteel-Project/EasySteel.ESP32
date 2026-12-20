@@ -57,8 +57,33 @@ void test_storage_device_save_and_load(void) {
 void test_storage_target_count(void) {
     TEST_ASSERT_EQUAL(5, storageLoadTargetCount()); // Default MAX_TARGETS
 
-    storageSaveTargetCount(4);
+    TEST_ASSERT_TRUE(storageSaveTargetCount(4));
     TEST_ASSERT_EQUAL(4, storageLoadTargetCount());
+
+    TEST_ASSERT_FALSE(storageSaveTargetCount(0));
+    TEST_ASSERT_FALSE(storageSaveTargetCount(-1));
+    TEST_ASSERT_FALSE(storageSaveTargetCount(MAX_TARGETS + 1));
+    TEST_ASSERT_EQUAL(4, storageLoadTargetCount());
+
+    Preferences corrupt;
+    corrupt.begin("easysteel");
+    corrupt.putInt("targets", 0);
+    corrupt.end();
+    TEST_ASSERT_EQUAL(MAX_TARGETS, storageLoadTargetCount());
+
+    corrupt.begin("easysteel");
+    corrupt.putInt("targets", -3);
+    corrupt.end();
+    TEST_ASSERT_EQUAL(MAX_TARGETS, storageLoadTargetCount());
+
+    corrupt.begin("easysteel");
+    corrupt.putInt("targets", MAX_TARGETS + 1);
+    corrupt.end();
+    TEST_ASSERT_EQUAL(MAX_TARGETS, storageLoadTargetCount());
+
+    Preferences::failOpen = true;
+    TEST_ASSERT_EQUAL(MAX_TARGETS, storageLoadTargetCount());
+    Preferences::failOpen = false;
 }
 
 void test_storage_legacy_round_mode_migrates_without_overriding_reaction_drill()

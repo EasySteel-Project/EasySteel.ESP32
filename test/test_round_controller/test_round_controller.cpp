@@ -1042,6 +1042,23 @@ void test_menu_cancel_restores_all_values_and_language_preview()
   TEST_ASSERT_EQUAL(Language::DE, roundSettings.language);
 }
 
+void test_corrupt_target_count_in_nvs_falls_back_to_max_targets()
+{
+  Preferences corrupt;
+  corrupt.begin("easysteel");
+  corrupt.putInt("targets", 0);
+  corrupt.end();
+
+  roundControllerInit(buttons, roundSettings);
+  TEST_ASSERT_EQUAL(MAX_TARGETS, roundSettings.targetCount);
+  TEST_ASSERT_EQUAL(MAX_TARGETS, roundControllerGetTargetCount());
+
+  const unsigned long startTime = startRun(0);
+  hit(0, startTime + 500);
+  tick(startTime + 500);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+}
+
 void test_target_count_save_failure_restores_value_and_shows_error()
 {
   enterSettings();
@@ -1250,6 +1267,7 @@ int main()
   RUN_TEST(test_maintenance_clear_requires_selection_and_can_be_cancelled);
   RUN_TEST(test_releasing_discard_warning_keeps_result_and_allows_confirmation);
   RUN_TEST(test_menu_cancel_restores_all_values_and_language_preview);
+  RUN_TEST(test_corrupt_target_count_in_nvs_falls_back_to_max_targets);
   RUN_TEST(test_target_count_save_failure_restores_value_and_shows_error);
   RUN_TEST(test_menu_apply_persists_and_later_cancel_keeps_applied_value);
   RUN_TEST(test_context_changes_only_in_standby_and_preserves_pending_result);
