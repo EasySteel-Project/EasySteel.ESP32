@@ -280,6 +280,8 @@ struct WebStrings
   const char *webApiInvalidJson;
   const char *webApiInvalidServerIp;
   const char *webApiInvalidDeviceName;
+  const char *webApiInvalidTcpPort;
+  const char *webApiInvalidPrepDelay;
   const char *webApiServerChangeBlocked;
   const char *webApiPairingAttempts;
   const char *webApiInvalidPin;

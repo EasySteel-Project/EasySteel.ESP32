@@ -268,6 +268,8 @@
 #define STR_WEB_API_INVALID_JSON i18nWeb().webApiInvalidJson
 #define STR_WEB_API_INVALID_SERVER_IP i18nWeb().webApiInvalidServerIp
 #define STR_WEB_API_INVALID_DEVICE_NAME i18nWeb().webApiInvalidDeviceName
+#define STR_WEB_API_INVALID_TCP_PORT i18nWeb().webApiInvalidTcpPort
+#define STR_WEB_API_INVALID_PREP_DELAY i18nWeb().webApiInvalidPrepDelay
 #define STR_WEB_API_SERVER_CHANGE_BLOCKED i18nWeb().webApiServerChangeBlocked
 #define STR_WEB_API_PAIRING_ATTEMPTS i18nWeb().webApiPairingAttempts
 #define STR_WEB_API_INVALID_PIN i18nWeb().webApiInvalidPin

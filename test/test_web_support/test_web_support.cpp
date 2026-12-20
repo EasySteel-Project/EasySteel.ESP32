@@ -1,5 +1,6 @@
 #include <unity.h>
 #include "web_body.h"
+#include "web_settings_validation.h"
 #include "browser_update.h"
 #include "web_template.h"
 #include "web_request_queue.h"
@@ -124,9 +125,60 @@ void test_late_chunk_cannot_revive_upload_before_timeout_tick()
   TEST_ASSERT_FALSE(update.acceptChunk(7, 1024, 20, start + 44999U));
 }
 
+void test_settings_port_validation_rejects_wrap_and_non_numeric_values()
+{
+  uint16_t port = 53421;
+  TEST_ASSERT_TRUE(webSettingsParsePort("1", port));
+  TEST_ASSERT_EQUAL_UINT16(1, port);
+  TEST_ASSERT_TRUE(webSettingsParsePort("53421", port));
+  TEST_ASSERT_EQUAL_UINT16(53421, port);
+  TEST_ASSERT_TRUE(webSettingsParsePort("65535", port));
+  TEST_ASSERT_EQUAL_UINT16(65535, port);
+
+  port = 12345;
+  TEST_ASSERT_FALSE(webSettingsParsePort(nullptr, port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("0", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("-1", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("+80", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("65536", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("70000", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("abc", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("80abc", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort(" 80", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("80 ", port));
+  TEST_ASSERT_FALSE(webSettingsParsePort("999999999999999", port));
+  TEST_ASSERT_EQUAL_UINT16(12345, port);
+}
+
+void test_settings_delay_validation_rejects_out_of_range_and_non_numeric_values()
+{
+  int delay = -1;
+  TEST_ASSERT_TRUE(webSettingsParsePreparationDelay("0", delay));
+  TEST_ASSERT_EQUAL_INT(0, delay);
+  TEST_ASSERT_TRUE(webSettingsParsePreparationDelay("10", delay));
+  TEST_ASSERT_EQUAL_INT(10, delay);
+  TEST_ASSERT_TRUE(webSettingsParsePreparationDelay("30", delay));
+  TEST_ASSERT_EQUAL_INT(30, delay);
+
+  delay = 10;
+  TEST_ASSERT_FALSE(webSettingsParsePreparationDelay(nullptr, delay));
+  TEST_ASSERT_FALSE(webSettingsParsePreparationDelay("", delay));
+  TEST_ASSERT_FALSE(webSettingsParsePreparationDelay("-1", delay));
+  TEST_ASSERT_FALSE(webSettingsParsePreparationDelay("+5", delay));
+  TEST_ASSERT_FALSE(webSettingsParsePreparationDelay("31", delay));
+  TEST_ASSERT_FALSE(webSettingsParsePreparationDelay("abc", delay));
+  TEST_ASSERT_FALSE(webSettingsParsePreparationDelay("5s", delay));
+  TEST_ASSERT_FALSE(webSettingsParsePreparationDelay(" 5", delay));
+  TEST_ASSERT_FALSE(webSettingsParsePreparationDelay("9999999999", delay));
+  TEST_ASSERT_EQUAL_INT(10, delay);
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_settings_port_validation_rejects_wrap_and_non_numeric_values);
+  RUN_TEST(test_settings_delay_validation_rejects_out_of_range_and_non_numeric_values);
   RUN_TEST(test_late_chunk_cannot_revive_upload_before_timeout_tick);
   RUN_TEST(test_update_requires_idle_reservation_and_one_matching_upload);
   RUN_TEST(test_update_inactivity_and_success_have_distinct_lifetimes);

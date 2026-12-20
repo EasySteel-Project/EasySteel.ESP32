@@ -19,6 +19,7 @@
 #include "web_transport.h"
 #include "web_template.h"
 #include "web_body.h"
+#include "web_settings_validation.h"
 #include "browser_update.h"
 #include <ArduinoOTA.h>
 #include <Update.h>
@@ -383,9 +384,25 @@ static void handleSaveSettings(String& deviceName, String& serverIP, uint16_t& t
     return;
   }
 
-  uint16_t port = portStr.length() > 0 ? (uint16_t)portStr.toInt() : DEFAULT_TCP_PORT;
-  if (port == 0)
-    port = DEFAULT_TCP_PORT;
+  uint16_t port = DEFAULT_TCP_PORT;
+  if (portStr.length() > 0 && !webSettingsParsePort(portStr.c_str(), port))
+  {
+    sendJsonError(400, STR_WEB_API_INVALID_TCP_PORT, true);
+    return;
+  }
+
+  String delayStr = activeRequest->arg("delay");
+  int delayVal = 0;
+  bool hasDelayUpdate = false;
+  if (delayStr.length() > 0)
+  {
+    if (!webSettingsParsePreparationDelay(delayStr.c_str(), delayVal))
+    {
+      sendJsonError(400, STR_WEB_API_INVALID_PREP_DELAY, true);
+      return;
+    }
+    hasDelayUpdate = true;
+  }
 
   bool portChanged = (port != tcpPort);
   bool ipChanged = (srvIp != serverIP);
@@ -399,14 +416,9 @@ static void handleSaveSettings(String& deviceName, String& serverIP, uint16_t& t
   serverIP = srvIp;
   tcpPort = port;
   storageSaveDevice(name, srvIp, port);
-  String delayStr = activeRequest->arg("delay");
-  if (delayStr.length() > 0)
+  if (hasDelayUpdate)
   {
-    int delayVal = delayStr.toInt();
-    if (delayVal >= 0 && delayVal <= 30)
-    {
-      roundControllerSetPreparationDelay(delayVal);
-    }
+    roundControllerSetPreparationDelay(delayVal);
   }
 
   networkSendEvent("settings_changed", -1, 0);
