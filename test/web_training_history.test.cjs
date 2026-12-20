@@ -22,6 +22,9 @@ function harness() {
   vm.runInContext(source.slice(begin, end), sandbox);
   return sandbox;
 }
+const exportBegin = source.indexOf('    async function exportHistoryCSV(');
+const exportEnd = source.indexOf('    function clearHistory(', exportBegin);
+
 const run = { id: 'one', timeMs: 13000, rawTimeMs: 1000, mode: 0, penaltyCount: 4, missCount: 4 };
 test('penalty correction updates one history entry while preserving stage and timestamp', () => {
   const h = harness();
@@ -87,7 +90,7 @@ test('a late result retains the stage observed for its countdown', () => {
   h.recordTrainingResults({ ...data, state: 'FINISHED', trainingResults: [{ ...run, id: 'unseen', countdownId: 8 }] });
   assert.equal(h.history[0].stageId, '');
 });
-test('zero time is recorded and exported as the raw time after a penalty', () => {
+test('zero time is recorded and exported as the raw time after a penalty', async () => {
   const h = harness();
   const first = { ...run, rawTimeMs: 0, timeMs: 0, penaltyCount: 0, missCount: 0 };
   h.recordTrainingResult(first);
@@ -98,11 +101,29 @@ test('zero time is recorded and exported as the raw time after a penalty', () =>
   h.navigator = {};
   let csv;
   h.prompt = (_, value) => { csv = value; };
-  const exportBegin = source.indexOf('    function exportHistoryCSV(');
-  const exportEnd = source.indexOf('    function clearHistory(', exportBegin);
   vm.runInContext(source.slice(exportBegin, exportEnd), h);
-  h.exportHistoryCSV();
-  assert.match(csv, /,0\.000,3\.000,0,/);
+  await h.exportHistoryCSV();
+  assert.match(csv, /,0\.000,3\.000,0,1,""/);
+});
+test('CSV preserves Miss and procedural counts when clipboard access is denied', async () => {
+  const h = harness();
+  h.recordTrainingResult({ ...run, missCount: 2, penaltyCount: 3 });
+  h.TEXT.csvHeader = 'header\n';
+  h.getHistoryStageName = () => 'stage-one';
+  let clipboardCSV;
+  let promptCSV;
+  h.navigator = { clipboard: { async writeText(value) {
+    clipboardCSV = value;
+    throw new Error('Clipboard access denied');
+  } } };
+  h.prompt = (_, value) => { promptCSV = value; };
+  h.alert = () => assert.fail('Copy was rejected');
+  vm.runInContext(source.slice(exportBegin, exportEnd), h);
+
+  await h.exportHistoryCSV();
+
+  assert.match(clipboardCSV, /,2,1,""/);
+  assert.equal(promptCSV, clipboardCSV);
 });
 test('polling does not restore an explicitly deleted entry', () => {
   const h = harness();

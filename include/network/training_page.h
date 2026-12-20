@@ -946,7 +946,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       }
     }
 
-    function exportHistoryCSV() {
+    async function exportHistoryCSV() {
       const hist = loadHistory();
       if (hist.length === 0) {
         alert(TEXT.noEntries);
@@ -956,13 +956,19 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       hist.forEach(h => {
         const splitsStr = (h.hits || []).map(s => (s.target === 0 ? TEXT.stopPlate : TEXT.targetPrefix + s.target) + ':' + (s.splitMs / 1000).toFixed(3)).join(' | ');
         const stageName = getHistoryStageName(h);
-        csv += '"' + h.timestamp + '","' + stageName + '","' + h.modeName + '",' + ((h.rawTimeMs ?? h.finalTimeMs) / 1000).toFixed(3) + ',' + (h.finalTimeMs / 1000).toFixed(3) + ',' + (h.missCount || 0) + ',"' + splitsStr + '"\n';
+        const misses = h.missCount || 0;
+        const procedural = h.mode === 2 ? 0 : Math.max(0, (h.penaltyCount || 0) - misses);
+        csv += '"' + h.timestamp + '","' + stageName + '","' + h.modeName + '",' + ((h.rawTimeMs ?? h.finalTimeMs) / 1000).toFixed(3) + ',' + (h.finalTimeMs / 1000).toFixed(3) + ',' + misses + ',' + procedural + ',"' + splitsStr + '"\n';
       });
 
       if (navigator.clipboard) {
-        navigator.clipboard.writeText(csv).then(() => {
-          alert(TEXT.csvCopied);
-        });
+        try {
+          await navigator.clipboard.writeText(csv);
+        } catch {
+          prompt(TEXT.csvPrompt, csv);
+          return;
+        }
+        alert(TEXT.csvCopied);
       } else {
         prompt(TEXT.csvPrompt, csv);
       }
