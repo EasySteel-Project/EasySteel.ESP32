@@ -64,6 +64,7 @@ public:
     }
 
     size_t putInt(const char* key, int value) {
+        if (failWrite) { return 0; }
         getStore()[currentNs][key] = std::to_string(value);
         return sizeof(value);
     }

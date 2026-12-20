@@ -22,7 +22,7 @@ enum MenuState
   MENU_STATE_MAIN_CAT,
   MENU_STATE_TARGET_MENU,
   MENU_STATE_TARGET_COUNT_EDIT,
-  MENU_STATE_TARGET_COUNT_SAVE_ERROR,
+  MENU_STATE_SETTINGS_SAVE_ERROR,
   MENU_STATE_PREP_DELAY_EDIT,
   MENU_STATE_SCREENSAVER_EDIT,
   MENU_STATE_LANGUAGE_EDIT,
@@ -167,8 +167,8 @@ static void menuUpdateDisplay(const RoundSettings& settings, unsigned long uptim
     break;
   }
 
-  case MENU_STATE_TARGET_COUNT_SAVE_ERROR:
-    displayUpdateConfirmation(STR_OUTBOX_STORAGE_ERROR, STR_PARAM_TARGET_COUNT, "", STR_FOOTER_BACK);
+  case MENU_STATE_SETTINGS_SAVE_ERROR:
+    displayUpdateConfirmation(STR_OUTBOX_STORAGE_ERROR, "", "", STR_FOOTER_BACK);
     break;
 
   case MENU_STATE_PREP_DELAY_EDIT:
@@ -435,7 +435,7 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
       currentState = MENU_STATE_TARGET_MENU;
       displayNeedsUpdate = true;
     }
-    else if (currentState == MENU_STATE_TARGET_COUNT_SAVE_ERROR)
+    else if (currentState == MENU_STATE_SETTINGS_SAVE_ERROR)
     {
       currentState = MENU_STATE_TARGET_MENU;
       displayNeedsUpdate = true;
@@ -586,13 +586,13 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
         else
         {
           settings.targetCount = editOriginalValue;
-          currentState = MENU_STATE_TARGET_COUNT_SAVE_ERROR;
+          currentState = MENU_STATE_SETTINGS_SAVE_ERROR;
         }
         displayNeedsUpdate = true;
       }
       break;
 
-    case MENU_STATE_TARGET_COUNT_SAVE_ERROR:
+    case MENU_STATE_SETTINGS_SAVE_ERROR:
       if (resetShortPress)
       {
         currentState = MENU_STATE_TARGET_MENU;
@@ -632,9 +632,16 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
       }
       if (resetShortPress)
       {
-        storageSavePreparationDelay(settings.preparationDelay);
-        buzzerPlay(BuzzerPattern::Confirm, currentMillis);
-        currentState = MENU_STATE_TARGET_MENU;
+        if (storageSavePreparationDelay(settings.preparationDelay))
+        {
+          buzzerPlay(BuzzerPattern::Confirm, currentMillis);
+          currentState = MENU_STATE_TARGET_MENU;
+        }
+        else
+        {
+          settings.preparationDelay = editOriginalValue;
+          currentState = MENU_STATE_SETTINGS_SAVE_ERROR;
+        }
         displayNeedsUpdate = true;
       }
       break;
@@ -669,9 +676,16 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
       }
       if (resetShortPress)
       {
-        storageSaveScreensaverTimeout(settings.screensaverTimeout);
-        buzzerPlay(BuzzerPattern::Confirm, currentMillis);
-        currentState = MENU_STATE_TARGET_MENU;
+        if (storageSaveScreensaverTimeout(settings.screensaverTimeout))
+        {
+          buzzerPlay(BuzzerPattern::Confirm, currentMillis);
+          currentState = MENU_STATE_TARGET_MENU;
+        }
+        else
+        {
+          settings.screensaverTimeout = editOriginalValue;
+          currentState = MENU_STATE_SETTINGS_SAVE_ERROR;
+        }
         displayNeedsUpdate = true;
       }
       break;
@@ -687,10 +701,17 @@ bool menuTick(unsigned long currentMillis, RoundSettings& settings, void (*clear
       }
       if (resetShortPress)
       {
-        storageSaveLanguage((int)settings.language);
-        i18nSetLanguage(settings.language);
-        buzzerPlay(BuzzerPattern::Confirm, currentMillis);
-        currentState = MENU_STATE_TARGET_MENU;
+        if (storageSaveLanguage(static_cast<int>(settings.language)))
+        {
+          buzzerPlay(BuzzerPattern::Confirm, currentMillis);
+          currentState = MENU_STATE_TARGET_MENU;
+        }
+        else
+        {
+          settings.language = static_cast<Language>(editOriginalValue);
+          i18nSetLanguage(settings.language);
+          currentState = MENU_STATE_SETTINGS_SAVE_ERROR;
+        }
         displayNeedsUpdate = true;
       }
       break;

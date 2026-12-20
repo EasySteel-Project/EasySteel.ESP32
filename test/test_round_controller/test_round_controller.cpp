@@ -1074,6 +1074,50 @@ void test_target_count_save_failure_restores_value_and_shows_error()
   TEST_ASSERT_EQUAL(5, storageLoadTargetCount());
 }
 
+static void verify_settings_save_failure_restores_values(bool failOpen)
+{
+  enterSettings();
+  click(stopButton);
+  for (int setting = 1; setting <= 3; setting++)
+  {
+    click(resetButton);
+    click(startButton);
+    if (setting == 1) { TEST_ASSERT_EQUAL(1, roundSettings.preparationDelay); }
+    if (setting == 2) { TEST_ASSERT_EQUAL(15, roundSettings.screensaverTimeout); }
+    if (setting == 3) { TEST_ASSERT_EQUAL(Language::EN, i18nGetLanguage()); }
+
+    Preferences::failOpen = failOpen;
+    Preferences::failWrite = !failOpen;
+    const int buzzerBefore = testBuzzerHighCount;
+    click(resetButton);
+    Preferences::failOpen = false;
+    Preferences::failWrite = false;
+
+    TEST_ASSERT_EQUAL(buzzerBefore, testBuzzerHighCount);
+    TEST_ASSERT_EQUAL_STRING(i18n().outboxStorageError, testConfirmationTitle);
+    TEST_ASSERT_EQUAL(0, roundSettings.preparationDelay);
+    TEST_ASSERT_EQUAL(5, roundSettings.screensaverTimeout);
+    TEST_ASSERT_EQUAL(Language::DE, roundSettings.language);
+    TEST_ASSERT_EQUAL(Language::DE, i18nGetLanguage());
+    TEST_ASSERT_EQUAL(0, storageLoadPreparationDelay());
+    TEST_ASSERT_EQUAL(5, storageLoadScreensaverTimeout());
+    TEST_ASSERT_EQUAL(static_cast<int>(Language::DE), storageLoadLanguage());
+
+    click(resetButton);
+    click(stopButton);
+  }
+}
+
+void test_settings_save_open_failure_restores_values()
+{
+  verify_settings_save_failure_restores_values(true);
+}
+
+void test_settings_save_write_failure_restores_values()
+{
+  verify_settings_save_failure_restores_values(false);
+}
+
 void test_menu_apply_persists_and_later_cancel_keeps_applied_value()
 {
   enterSettings();
@@ -1269,6 +1313,8 @@ int main()
   RUN_TEST(test_menu_cancel_restores_all_values_and_language_preview);
   RUN_TEST(test_corrupt_target_count_in_nvs_falls_back_to_max_targets);
   RUN_TEST(test_target_count_save_failure_restores_value_and_shows_error);
+  RUN_TEST(test_settings_save_open_failure_restores_values);
+  RUN_TEST(test_settings_save_write_failure_restores_values);
   RUN_TEST(test_menu_apply_persists_and_later_cancel_keeps_applied_value);
   RUN_TEST(test_context_changes_only_in_standby_and_preserves_pending_result);
   RUN_TEST(test_standby_reset_reports_idle_without_changing_context_or_submitting);

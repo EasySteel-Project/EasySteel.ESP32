@@ -134,16 +134,21 @@ int storageLoadTargetCount()
   return count;
 }
 
+static bool saveRoundSetting(const char *key, int value)
+{
+  if (!prefs.begin("easysteel", false)) { return false; }
+  const bool saved = prefs.putInt(key, value) == sizeof(value);
+  prefs.end();
+  return saved;
+}
+
 bool storageSaveTargetCount(int count)
 {
   if (count < 1 || count > MAX_TARGETS)
   {
     return false;
   }
-  if (!prefs.begin("easysteel", false)) { return false; }
-  const bool saved = prefs.putInt("targets", count) == sizeof(count);
-  prefs.end();
-  return saved;
+  return saveRoundSetting("targets", count);
 }
 
 int storageLoadRoundMode()
@@ -176,11 +181,9 @@ int storageLoadScreensaverTimeout()
   return timeout;
 }
 
-void storageSaveScreensaverTimeout(int minutes)
+bool storageSaveScreensaverTimeout(int minutes)
 {
-  prefs.begin("easysteel", false);
-  prefs.putInt("screensaver", minutes);
-  prefs.end();
+  return saveRoundSetting("screensaver", minutes);
 }
 
 int storageLoadPreparationDelay()
@@ -195,7 +198,7 @@ int storageLoadPreparationDelay()
   return delay;
 }
 
-void storageSavePreparationDelay(int seconds)
+bool storageSavePreparationDelay(int seconds)
 {
   if (seconds < 0)
   {
@@ -205,9 +208,7 @@ void storageSavePreparationDelay(int seconds)
   {
     seconds = 30;
   }
-  prefs.begin("easysteel", false);
-  prefs.putInt("prep_delay", seconds);
-  prefs.end();
+  return saveRoundSetting("prep_delay", seconds);
 }
 
 int storageLoadLanguage()
@@ -218,11 +219,9 @@ int storageLoadLanguage()
   return lang;
 }
 
-void storageSaveLanguage(int language)
+bool storageSaveLanguage(int language)
 {
-  prefs.begin("easysteel", false);
-  prefs.putInt("lang", language);
-  prefs.end();
+  return saveRoundSetting("lang", language);
 }
 
 bool storageLoadDevicePassword(String& password, uint32_t (*randomWord)())

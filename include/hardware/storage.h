@@ -19,11 +19,11 @@ bool storageSaveTargetCount(int count);
 int storageLoadRoundMode();
 void storageSaveRoundMode(int mode);
 int storageLoadScreensaverTimeout();
-void storageSaveScreensaverTimeout(int minutes);
+bool storageSaveScreensaverTimeout(int minutes);
 int storageLoadPreparationDelay();
-void storageSavePreparationDelay(int seconds);
+bool storageSavePreparationDelay(int seconds);
 int storageLoadLanguage();
-void storageSaveLanguage(int language);
+bool storageSaveLanguage(int language);
 
 /// Load or create the stable device secret. Failure must disable network administration.
 bool storageLoadDevicePassword(String& password, uint32_t (*randomWord)());
