@@ -20,6 +20,7 @@ void test_i18n_default_language_is_de(void) {
     TEST_ASSERT_EQUAL_STRING("Vorlaufzeit", i18n().prepDelay);
     TEST_ASSERT_EQUAL_STRING("Vorlaufzeit (0-30s)", i18nWeb().webPrepDelay);
     TEST_ASSERT_EQUAL_STRING("Abmelden", i18nWeb().trainingDisconnect);
+    TEST_ASSERT_EQUAL_STRING("Browserspeicher eingeschränkt. Kopplung oder Verlauf werden eventuell nicht gespeichert.", i18nWeb().trainingStorageWarning);
 }
 
 void test_i18n_switch_to_en(void) {
@@ -37,6 +38,7 @@ void test_i18n_switch_to_en(void) {
     TEST_ASSERT_EQUAL_STRING("Stage", i18nWeb().trainingStage);
     TEST_ASSERT_EQUAL_STRING("Saved on this phone only", i18nWeb().trainingLocalOnly);
     TEST_ASSERT_EQUAL_STRING("Disconnect", i18nWeb().trainingDisconnect);
+    TEST_ASSERT_EQUAL_STRING("Browser storage restricted. Pairing or history may not be saved.", i18nWeb().trainingStorageWarning);
 }
 
 void test_i18n_shooting_sports_terminology_preserved(void) {

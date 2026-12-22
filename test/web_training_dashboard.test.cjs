@@ -52,7 +52,8 @@ function harness() {
     clearTimeout(id) { timers.delete(id); },
   };
   vm.createContext(sandbox);
-  vm.runInContext(range('    function updateDashboard()', '    initStageSelection();'), sandbox);
+  vm.runInContext(range('    function accessStorage(', '    let remoteToken =') +
+    range('    function updateDashboard()', '    initStageSelection();'), sandbox);
   return { sandbox, elements, timers, replies, session };
 }
 
@@ -145,3 +146,25 @@ test('invalid local history cannot prevent the first live poll', () => {
     assert.equal(h.elements.get('stat-count').innerText, data === mixed ? 1 : 0);
   }
 });
+
+for (const blocked of ['sessionStorage', 'localStorage']) {
+  test('live updates start with blocked ' + blocked, async () => {
+    const h = harness();
+    Object.assign(h.sandbox, {
+      localStorage: { getItem: () => null }, sessionStorage: { getItem: () => null },
+      historyFilter: 'all', initStageSelection() {},
+    });
+    Object.defineProperty(h.sandbox, blocked, { get() { throw new Error('Access denied'); } });
+    vm.runInContext(range('    let returnLatencyInitialized', '    function showRequestError') +
+      range('    function loadHistory()', '    function saveHistory(') +
+      range('    function renderHistoryUI()', '    function toggleHistSplits(') +
+      range('    initStageSelection();', '</script>'), h.sandbox);
+    assert.deepEqual(Object.keys(h.replies[0].options.headers), []);
+    h.replies.shift().resolve({ ...standby, state: 'FINISHED', timeMs: 1200 });
+    await flush();
+    assert.equal(h.elements.get('timer-val').innerText, '1.200');
+    assert.equal(h.elements.get('btn-start').disabled, true);
+    assert.equal(h.elements.get('storage-warning').hidden, false);
+    assert.equal(h.timers.size, 1);
+  });
+}

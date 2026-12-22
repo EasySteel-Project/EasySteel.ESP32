@@ -250,6 +250,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
     <div id="remote-card" class="remote-card">
       <div id="remote-message">%TRAINING_RELEASE_REQUIRED%</div>
+      <div id="storage-warning" role="status" hidden>%TRAINING_STORAGE_WARNING%</div>
       <div id="pair-row" class="pair-row">
         <input id="pair-pin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="%TRAINING_PIN_PLACEHOLDER%">
         <button onclick="pairPhone()">%TRAINING_PAIR%</button>
@@ -461,8 +462,17 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     let beepedCountdownId = 0;
     let estimatedReturnLatencyMs = 0;
     let returnLatencyInitialized = false;
-    let remoteToken = sessionStorage.getItem('es_remote_token') || '';
-    let lastRecordedRoundId = localStorage.getItem('es_last_result_id') || '';
+    function accessStorage(operation) {
+      try {
+        return operation();
+      } catch (_) {
+        document.getElementById('storage-warning').hidden = false;
+        return null;
+      }
+    }
+
+    let remoteToken = accessStorage(() => sessionStorage.getItem('es_remote_token')) || '';
+    let lastRecordedRoundId = accessStorage(() => localStorage.getItem('es_last_result_id')) || '';
     let pollInterval = 200;
     let actionPending = false;
     let connectionFailed = false;
@@ -480,7 +490,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         const response = await fetch(url, {...options, signal: controller.signal, cache: 'no-store'});
         if (response.status === 401) {
           remoteToken = '';
-          sessionStorage.removeItem('es_remote_token');
+          accessStorage(() => sessionStorage.removeItem('es_remote_token'));
         }
         let data;
         try { data = await response.json(); } catch (_) { data = {}; }
@@ -984,7 +994,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
     function clearHistory() {
       if (confirm(TEXT.clearConfirm)) {
-        localStorage.removeItem('es_history');
+        accessStorage(() => localStorage.removeItem('es_history'));
         renderHistoryUI();
       }
     }
@@ -1033,7 +1043,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         if (result.success && result.token) {
           remoteToken = result.token;
           stageByCountdown.clear();
-          sessionStorage.setItem('es_remote_token', remoteToken);
+          accessStorage(() => sessionStorage.setItem('es_remote_token', remoteToken));
           input.value = '';
           showRequestError('');
         } else {
@@ -1060,7 +1070,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         // Clear session locally regardless of network outcome
       } finally {
         remoteToken = '';
-        sessionStorage.removeItem('es_remote_token');
+        accessStorage(() => sessionStorage.removeItem('es_remote_token'));
         actionPending = false;
       }
     }
@@ -1117,7 +1127,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
           if (remoteToken && !data.isController) {
             remoteToken = '';
-            sessionStorage.removeItem('es_remote_token');
+            accessStorage(() => sessionStorage.removeItem('es_remote_token'));
           }
           updateRemoteUI(data);
 

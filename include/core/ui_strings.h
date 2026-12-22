@@ -318,6 +318,7 @@
 #define STR_TRAINING_NO_RUNS_SAVED i18nWeb().trainingNoRunsSaved
 #define STR_TRAINING_COPY_CSV i18nWeb().trainingCopyCsv
 #define STR_TRAINING_DELETE_HISTORY i18nWeb().trainingDeleteHistory
+#define STR_TRAINING_STORAGE_WARNING i18nWeb().trainingStorageWarning
 #define STR_TRAINING_SETTINGS_LINK i18nWeb().trainingSettingsLink
 #define STR_TRAINING_UNKNOWN i18nWeb().trainingUnknown
 #define STR_TRAINING_NO_RUNS_CATEGORY i18nWeb().trainingNoRunsCategory

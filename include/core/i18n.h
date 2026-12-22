@@ -330,6 +330,7 @@ struct WebStrings
   const char *trainingNoRunsSaved;
   const char *trainingCopyCsv;
   const char *trainingDeleteHistory;
+  const char *trainingStorageWarning;
   const char *trainingSettingsLink;
   const char *trainingUnknown;
   const char *trainingNoRunsCategory;
