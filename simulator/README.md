@@ -44,8 +44,10 @@ Enter commands in the console; time and network processing continue while typing
 | Command | Action |
 | --- | --- |
 | `start`, `stop`, `reset` | Short physical button press, using original debounce/state rules |
+| `hold start`, `hold stop`, `hold reset` | Keep a button pressed, including combinations |
+| `release start`, `release stop`, `release reset`, `release all` | Release one button or all held buttons |
 | `hit 0` | Stop plate sensor; targets `1` through `4` are intermediate targets |
-| `confirm` | Short Reset in `finished`: confirm and queue the result |
+| `confirm` | Short Reset in `finished`: queue an official match result or clear a local attempt |
 | `discard` | Hold Reset in `finished`: discard without sending a result |
 | `penalty` | Short Stop in `finished`: add a penalty using firmware rules |
 | `drill` | Enter local Reaction Drill from Standby; Start repeats, Reset exits to Competition |
@@ -56,6 +58,15 @@ Enter commands in the console; time and network processing continue while typing
 | `wait 500` | Wait 500 ms before reading another command; the loop keeps running |
 | `await running` | Wait for `connected`, `running`, `finished`, `standby` or `drained` (15 s timeout) |
 | `help`, `quit` | Command overview or exit |
+
+To open the menu from Standby, enter these commands one per line:
+
+```text
+hold stop
+hold reset
+wait 1600
+release all
+```
 
 Competition is the startup default. Reaction Drill times stay local: no round
 events, official result, or offline result entry is created. Connection status and
@@ -86,10 +97,18 @@ a finished result exactly as on the device; it is not a discard command.
 
 External frontends can launch `program.exe --pipe` with redirected standard input
 and output. Send the same console commands, one per line. The simulator emits
-`@state ` followed by a schema version 1 JSON snapshot every 100 ms; other lines are
-logs, and `@error ` reports a recoverable command error. Snapshots include round
-state, timing, connection status, pending results, settings, hit masks, and splits.
-Frontends must consume output continuously and respect `inputBusy` between button
+the following records alongside plain diagnostic log lines:
+
+| Prefix | Payload |
+| --- | --- |
+| `@state` | Schema version 1 JSON every 100 ms with round state, timing, connection, outbox, settings, hit masks and splits |
+| `@oled` | Decimal contrast and a Base64-encoded 128×64 framebuffer, separated by a space |
+| `@leds` | Six bits in order, starting with the status LED, then the Stop plate and targets 1–4 |
+| `@buzzer` | `1` for on or `0` for off |
+| `@error` | Recoverable command error |
+
+Read output continuously from startup to capture the boot animation.
+Respect `inputBusy` between short button
 actions. The firmware controller remains authoritative for all round transitions.
 
 Use either `--pipe` or `--script`. Closing the input pipe terminates the worker.
@@ -114,5 +133,5 @@ separate development database on the receiving server.
 
 The simulator does not validate the receiving application's target runtime,
 electrical sensors, physical timing accuracy, concurrent interrupts, Wi-Fi behavior,
-OLED rendering, flash endurance, OTA/watchdog recovery, or physical power loss.
+physical OLED contrast, LED brightness, buzzer sound, flash endurance, OTA/watchdog recovery, or physical power loss.
 Those require separate target/runtime or hardware acceptance.

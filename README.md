@@ -8,6 +8,7 @@ The ESP32 is the authoritative system for round state, timing, hits, penalties, 
 
 - Five interrupt-driven target inputs with debounce and global crosstalk suppression
 - Competition by default and directly accessible local Reaction Drill
+- [Mobile Solo Training](docs/FIRMWARE.md#mobile-solo-training) with a PIN-paired phone dashboard
 - Physical start, stop, and reset controls for range officers
 - SH1106 OLED, target LEDs, status LED, and non-blocking buzzer patterns
 - Wi-Fi provisioning, offline operation, WPS, and authenticated OTA updates
@@ -21,6 +22,7 @@ The ESP32 is the authoritative system for round state, timing, hits, penalties, 
 .
 ├── include/            Public headers grouped by core, hardware, and network
 ├── src/                Firmware implementations and Arduino entry point
+├── simulator/          Windows host, hardware adapters and console launcher
 ├── test/               Native Unity tests and hardware mocks
 ├── docs/               Architecture, hardware, firmware, and release documentation
 ├── platformio.ini      Pinned build and test environments
@@ -83,13 +85,28 @@ monitor_port = COM7
 upload_port = 192.168.0.101
 ```
 
+## Mobile Solo Training
+
+With the desktop disconnected, open **Menu → Phone Training** in Standby.
+Enter the four-digit OLED PIN on the phone dashboard within 60 seconds.
+One paired phone can request Start, Stop and Reset. Mode and Prep Delay can
+only be changed in Standby. The ESP32 validates each request and its buzzer
+defines the start signal. A desktop connection revokes phone control.
+
+The dashboard can keep Competition attempts in browser storage when available.
+Phone controls cannot submit an official result. Reaction Drill stays local to the timer.
+
 ## Result lifecycle
 
-The device enters `FINISHED` before submitting a result so the range officer can review splits and penalties:
+For an official Competition round with a server connection or retained match
+session, the device enters `FINISHED` before submitting a result so the range officer can review splits and penalties:
 
 - Reset tap (under 0.5 seconds): confirm and submit exactly one `end` event, also from the split view
 - Reset hold: show a discard warning after 0.5 seconds; release to cancel, or keep holding for 1.5 seconds to discard and submit `reset`
-- Reaction Drill start press: repeat locally; Reset exits to Competition without sending a result
+
+Outside a match session, a short Reset clears a finished local attempt without
+adding it to the official outbox. In Reaction Drill, Start repeats the attempt
+and Reset returns to Competition.
 
 ## TCP protocol
 
