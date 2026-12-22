@@ -238,7 +238,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         <span>%APP_NAME%</span>
       </div>
       <div class="header-actions">
-        <button id="btn-wake" class="btn-icon" onclick="toggleWakeLock()">%TRAINING_WAKE_OFF%</button>
+        <button id="btn-wake" class="btn-icon" aria-pressed="false" onclick="toggleWakeLock()">%TRAINING_WAKE_OFF%</button>
         <button id="btn-audio" class="btn-icon" onclick="toggleAudio()">%TRAINING_BEEP_OFF%</button>
       </div>
     </div>
@@ -453,6 +453,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     let audioCtx = null;
     let wakeLock = null;
     let wakeLockEnabled = false;
+    let wakeGeneration = 0;
     let wakeVideo = null;
     let lastState = 'STANDBY';
     let startBeepTimer = null;
@@ -575,34 +576,54 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       }
     }
 
+    async function releaseWakeLock(lock) {
+      try { await lock.release(); } catch (e) {}
+    }
+
     async function enableWakeLock() {
+      if (wakeLock && !wakeLock.released) return;
+      const generation = ++wakeGeneration;
       wakeLockEnabled = true;
-      updateWakeUI(true);
+      updateWakeUI(false, '… ');
 
       if ('wakeLock' in navigator) {
         try {
-          wakeLock = await navigator.wakeLock.request('screen');
-          wakeLock.addEventListener('release', () => {
+          const lock = await navigator.wakeLock.request('screen');
+          if (generation !== wakeGeneration) return releaseWakeLock(lock);
+          if (lock.released) throw Error('Wake lock already released');
+          lock.addEventListener('release', () => {
+            if (wakeLock !== lock) return;
             wakeLock = null;
+            updateWakeUI(false);
+            if (document.visibilityState === 'visible') wakeLockEnabled = false;
           });
+          wakeLock = lock;
+          if (wakeVideo) wakeVideo.pause();
+          updateWakeUI(true);
+          return;
         } catch (e) {}
       }
 
+      if (generation !== wakeGeneration) return;
       try {
         initWakeVideo();
-        if (wakeVideo) {
-          const p = wakeVideo.play();
-          if (p !== undefined) p.catch(() => {});
+        await wakeVideo.play();
+        if (generation === wakeGeneration) updateWakeUI(true);
+      } catch (e) {
+        if (generation === wakeGeneration) {
+          wakeLockEnabled = false;
+          updateWakeUI(false, '⚠ ');
         }
-      } catch (e) {}
+      }
     }
 
     function disableWakeLock() {
+      ++wakeGeneration;
       wakeLockEnabled = false;
       updateWakeUI(false);
 
       if (wakeLock) {
-        try { wakeLock.release(); } catch (e) {}
+        releaseWakeLock(wakeLock);
         wakeLock = null;
       }
       if (wakeVideo) {
@@ -610,14 +631,15 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       }
     }
 
-    function updateWakeUI(active) {
+    function updateWakeUI(active, prefix = '') {
       const btn = document.getElementById('btn-wake');
+      btn.setAttribute('aria-pressed', String(active));
       if (active) {
         btn.classList.add('active');
         btn.innerHTML = TEXT.wakeOn;
       } else {
         btn.classList.remove('active');
-        btn.innerHTML = TEXT.wakeOff;
+        btn.innerHTML = prefix + TEXT.wakeOff;
       }
     }
 

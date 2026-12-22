@@ -190,9 +190,21 @@ void test_prep_delay_is_disabled_before_first_state_reply()
   TEST_ASSERT_TRUE(disabled < end);
 }
 
+void test_keep_awake_starts_unpressed()
+{
+  const char *button = std::strstr(TRAINING_PAGE, "<button id=\"btn-wake\"");
+  TEST_ASSERT_NOT_NULL(button);
+  const char *end = std::strchr(button, '>');
+  const char *off = std::strstr(button, " aria-pressed=\"false\"");
+  TEST_ASSERT_NOT_NULL(end);
+  TEST_ASSERT_NOT_NULL(off);
+  TEST_ASSERT_TRUE(off < end);
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_keep_awake_starts_unpressed);
   RUN_TEST(test_prep_delay_is_disabled_before_first_state_reply);
   RUN_TEST(test_settings_port_validation_rejects_wrap_and_non_numeric_values);
   RUN_TEST(test_settings_delay_validation_rejects_out_of_range_and_non_numeric_values);

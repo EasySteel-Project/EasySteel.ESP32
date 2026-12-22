@@ -8,6 +8,87 @@ const source = fs.readFileSync(path.join(__dirname, '../include/network/training
 const range = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start) + 1));
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
+function wakeHarness(play = async () => {}) {
+  const requests = [];
+  const button = { classList: { add() {}, remove() {} }, setAttribute() {} };
+  const video = { play, pause() {}, style: {}, setAttribute() {} };
+  const page = {
+    TEXT: { wakeOff: 'Off', wakeOn: 'On' },
+    document: {
+      getElementById: () => button, createElement: () => video,
+      body: { appendChild() {} }, addEventListener() {},
+    },
+    navigator: { wakeLock: { request: () => new Promise((resolve, reject) =>
+      requests.push({ resolve, reject })) } },
+  };
+  vm.runInNewContext(range('    let wakeLock =', '    let lastState =') +
+    range('    function initWakeVideo()', '    // --- Optional phone feedback'), page);
+  return { page, requests, button };
+}
+
+test('switching off releases a late grant without starting video', async () => {
+  let releases = 0, plays = 0;
+  const { page, requests, button } = wakeHarness(async () => { plays++; });
+  page.toggleWakeLock();
+  page.toggleWakeLock();
+  requests.shift().resolve({ addEventListener() {}, release() { releases++; } });
+  await flush();
+  assert.equal(releases, 1);
+  assert.equal(plays, 0);
+  assert.equal(button.innerHTML, 'Off');
+});
+
+test('a stale rejection cannot start video or override a newer screen lock', async () => {
+  let plays = 0, releases = 0;
+  const { page, requests, button } = wakeHarness(async () => { plays++; });
+  page.toggleWakeLock();
+  page.toggleWakeLock();
+  page.toggleWakeLock();
+  requests[1].resolve({ addEventListener() {}, release() { releases++; } });
+  await flush();
+  requests[0].reject(Error('denied'));
+  await flush();
+  assert.equal(plays, 0);
+  assert.equal(button.innerHTML, 'On');
+  page.toggleWakeLock();
+  assert.equal(releases, 1);
+});
+
+test('switching off during video startup ignores late playback confirmation', async () => {
+  let started;
+  const { page, requests, button } = wakeHarness(() => new Promise(resolve => { started = resolve; }));
+  page.toggleWakeLock();
+  requests.shift().reject(Error('denied'));
+  await flush();
+  page.toggleWakeLock();
+  started();
+  await flush();
+  assert.equal(button.innerHTML, 'Off');
+});
+
+test('Keep Awake reports failure and allows retry when both methods fail', async () => {
+  const { page, requests, button } = wakeHarness(async () => { throw Error('blocked'); });
+  page.toggleWakeLock();
+  assert.notEqual(button.innerHTML, 'On');
+  requests.shift().reject(Error('denied'));
+  await flush();
+  assert.match(button.innerHTML, /⚠.*Off/);
+  page.toggleWakeLock();
+  assert.equal(requests.length, 1);
+});
+
+test('video fallback reports success only after playback starts', async () => {
+  let started;
+  const { page, requests, button } = wakeHarness(() => new Promise(resolve => { started = resolve; }));
+  page.toggleWakeLock();
+  requests.shift().reject(Error('denied'));
+  await flush();
+  assert.notEqual(button.innerHTML, 'On');
+  started();
+  await flush();
+  assert.equal(button.innerHTML, 'On');
+});
+
 function harness() {
   const elements = new Map();
   const timers = new Map();
