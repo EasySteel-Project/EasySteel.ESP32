@@ -774,7 +774,15 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     function loadHistory() {
       try {
         const data = localStorage.getItem('es_history');
-        return data ? JSON.parse(data) : [];
+        const history = data ? JSON.parse(data) : [];
+        if (!Array.isArray(history)) return [];
+        return history.filter(run =>
+          run && typeof run.id === 'string' && run.id &&
+          Number.isFinite(run.finalTimeMs) && run.finalTimeMs >= 0 &&
+          typeof run.modeName === 'string' && typeof run.timestamp === 'string' &&
+          [run.rawTimeMs, run.missCount, run.penaltyCount].every(value => value == null || Number.isFinite(value)) &&
+          (run.hits == null || (Array.isArray(run.hits) && run.hits.every(hit =>
+            hit && Number.isInteger(hit.target) && Number.isFinite(hit.splitMs)))));
       } catch (e) {
         return [];
       }

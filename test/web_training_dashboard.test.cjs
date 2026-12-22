@@ -128,3 +128,20 @@ test('an outstanding unauthenticated poll preserves a newly paired session', asy
   assert.equal(h.session.get('es_remote_token'), 'paired');
   assert.equal(h.timers.size, 1);
 });
+
+test('invalid local history cannot prevent the first live poll', () => {
+  const valid = { id: 'one', mode: 0, modeName: 'Competition', timestamp: 'today', finalTimeMs: 1200, hits: [] };
+  const mixed = JSON.stringify([null, {}, { ...valid, hits: 'bad' }, { ...valid, hits: [null] }, valid]);
+  for (const data of ['null', '{}', 'false', '"text"', '[', mixed]) {
+    const h = harness();
+    Object.assign(h.sandbox, {
+      localStorage: { getItem: () => data }, historyFilter: 'all',
+      initStageSelection() {}, getHistoryStageName: () => '',
+    });
+    vm.runInContext(range('    function loadHistory()', '    function saveHistory(') +
+      range('    function renderHistoryUI()', '    function toggleHistSplits(') +
+      range('    initStageSelection();', '</script>'), h.sandbox);
+    assert.equal(h.replies.length, 1, data);
+    assert.equal(h.elements.get('stat-count').innerText, data === mixed ? 1 : 0);
+  }
+});
