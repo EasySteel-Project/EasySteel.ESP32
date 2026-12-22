@@ -345,6 +345,22 @@ void Adafruit_GFX::fillCircle(int16_t x0, int16_t y0, int16_t r, uint16_t color)
   fillCircleHelper(x0, y0, r, 3, 0, color);
 }
 
+void Adafruit_GFX::drawBitmap(int16_t x, int16_t y, const uint8_t* bitmap, int16_t w, int16_t h, uint16_t color)
+{
+  const int rowBytes = (w + 7) / 8;
+  for (int16_t row = 0; row < h; ++row)
+  {
+    for (int16_t column = 0; column < w; ++column)
+    {
+      const uint8_t packedPixels = bitmap[row * rowBytes + column / 8];
+      if ((packedPixels & (0x80u >> (column % 8))) != 0)
+      {
+        drawPixel(x + column, y + row, color);
+      }
+    }
+  }
+}
+
 void Adafruit_GFX::setCursor(int16_t x, int16_t y)
 {
   cursorX_ = x;

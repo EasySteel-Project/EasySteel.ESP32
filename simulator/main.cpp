@@ -14,6 +14,7 @@
 #include "remote_control.h"
 #include "tcp_client.h"
 #include "display.h"
+#include "ui_strings.h"
 #include "buzzer.h"
 #include "leds.h"
 #include <fstream>
@@ -268,7 +269,6 @@ int run(int argc, char** argv)
     script.open(scriptPath);
     if (!script) { throw std::runtime_error("Cannot open script: " + scriptPath); }
   }
-  hostSetPipeMode(pipeMode);
   hostConfigure(server, port, id, name, outbox);
   if (!offlineBufferInit()) { throw std::runtime_error("Outbox invalid/unreadable; retained without repair: " + outbox); }
   startButton.init(); stopButton.init(); resetButton.init();
@@ -277,8 +277,13 @@ int run(int argc, char** argv)
   roundControllerInit(buttons, roundSettings);
   roundSettings.language = Language::EN;
   i18nSetLanguage(roundSettings.language);
+  hostSetPipeMode(pipeMode);
+  if (pipeMode)
+  {
+    displayShowStartupAnimation();
+    displayUpdate(STR_READY, STR_PRESS_START);
+  }
   tcpClientInit();
-  hostEmitCurrentOled();
   std::cout << "EasySteel SIMULATOR | " << id << " | " << server << ':' << port
     << " | outbox=" << (outbox.empty() ? "session-only" : outbox) << std::endl;
   help();

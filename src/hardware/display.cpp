@@ -9,6 +9,7 @@
 #include <Wire.h>
 #include <Adafruit_GFX.h>
 #include <Adafruit_SH110X.h>
+#include "splash_logo.h"
 
 #define SCREEN_WIDTH 128
 #define SCREEN_HEIGHT 64
@@ -618,85 +619,33 @@ void displayShowStartupAnimation()
     }
   };
 
-  // Turn red LED on at the very start
+  // Turn red LED on and render the 128x64 EasySteel splash bitmap
   ledRedSet(true);
-
-  // Step 1: Expanding target in center
-  for (int r = 2; r <= 22; r += 3)
-  {
-    oled.clearDisplay();
-    oled.drawCircle(64, 26, r, SH110X_WHITE);
-    // Draw crosshair lines
-    oled.drawLine(64 - r - 4, 26, 64 - r + 1, 26, SH110X_WHITE);
-    oled.drawLine(64 + r - 1, 26, 64 + r + 4, 26, SH110X_WHITE);
-    oled.drawLine(64, 26 - r - 4, 64, 26 - r + 1, SH110X_WHITE);
-    oled.drawLine(64, 26 + r - 1, 64, 26 + r + 4, SH110X_WHITE);
-    oled.display();
-    animationDelay(40);
-  }
-
-  animationDelay(100);
+  oled.clearDisplay();
+  oled.drawBitmap(0, 0, EASYSTEEL_SPLASH_BITMAP, EASYSTEEL_SPLASH_WIDTH, EASYSTEEL_SPLASH_HEIGHT, SH110X_WHITE);
+  oled.display();
+  animationDelay(250);
 
   // Turn red LED off before starting the green LED sequence
   ledRedSet(false);
 
-  // Step 2: Clear and reveal "EasySteel" text & underline growing
-  for (int w = 0; w <= 54; w += 6)
-  {
-    oled.clearDisplay();
-    oled.setTextSize(2);
-    oled.setTextColor(SH110X_WHITE);
-    oled.setCursor(10, 16);
-    oled.print(STR_APP_NAME);
-
-    // Draw growing underline
-    oled.drawLine(64 - w, 36, 64 + w, 36, SH110X_WHITE);
-    oled.display();
-    animationDelay(30);
-  }
-
-  // Crisp clack sound when "EasySteel" locks into place, and light up target 1 green
+  // Crisp clack sound and sequential green target LED cascade
   digitalWrite(BUZZER_PIN, HIGH);
   delay(15);
   digitalWrite(BUZZER_PIN, LOW);
   ledTargetSet(0, true);
+  animationDelay(120);
 
-  animationDelay(150);
+  ledTargetSet(1, true);
+  animationDelay(60);
+  ledTargetSet(2, true);
+  animationDelay(60);
 
-  // Step 3: Slide up "TIMING SYSTEM" subtitle from bottom
-  for (int yOffset = 12; yOffset >= 0; yOffset -= 3)
-  {
-    oled.clearDisplay();
-    oled.setTextSize(2);
-    oled.setTextColor(SH110X_WHITE);
-    oled.setCursor(10, 16);
-    oled.print(STR_APP_NAME);
-    oled.drawLine(10, 36, 118, 36, SH110X_WHITE);
-
-    oled.setTextSize(1);
-    oled.setCursor(25, 46 + yOffset);
-    oled.print(STR_SUBTITLE_TIMING_SYSTEM);
-    oled.display();
-
-    if (yOffset == 9)
-    {
-      ledTargetSet(1, true); // Light up target 2 green mid-slide
-    }
-    else if (yOffset == 3)
-    {
-      ledTargetSet(2, true); // Light up target 3 green mid-slide
-    }
-
-    animationDelay(40);
-  }
-
-  // Crisp clack sound when "TIMING SYSTEM" locks into place, and light up target 4 green
   digitalWrite(BUZZER_PIN, HIGH);
   delay(15);
   digitalWrite(BUZZER_PIN, LOW);
   ledTargetSet(3, true);
-
-  animationDelay(300); // Brief pause before fanfare starts
+  animationDelay(250);
 
   // Turn on all 5 green LEDs right before fanfare starts
   ledTargetSet(4, true);

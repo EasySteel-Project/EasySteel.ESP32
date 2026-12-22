@@ -11,7 +11,9 @@
 #include "offline_buffer.h"
 #include "display.h"
 #include "watchdog.h"
+#include <algorithm>
 #include <array>
+#include <iterator>
 #include <chrono>
 #include <cstring>
 #include <stdexcept>
@@ -87,16 +89,30 @@ void digitalWrite(int pin, int value)
   const bool high = (value != LOW);
   const bool changed = (outputPins[pin] != high);
   outputPins[pin] = high;
-  if (changed && pipeOutputEnabled && pin == BUZZER_PIN)
+  if (!changed || !pipeOutputEnabled)
+  {
+    return;
+  }
+  if (pin == BUZZER_PIN)
   {
     std::cout << "@buzzer " << (high ? "1" : "0") << std::endl;
+  }
+  else if (pin == LED_RED_PIN ||
+    std::find(std::begin(LED_GRN_PINS), std::end(LED_GRN_PINS), pin) != std::end(LED_GRN_PINS))
+  {
+    std::cout << "@leds " << (outputPins[LED_RED_PIN] ? '1' : '0');
+    for (int targetPin : LED_GRN_PINS)
+    {
+      std::cout << (outputPins[targetPin] ? '1' : '0');
+    }
+    std::cout << std::endl;
   }
 }
 void hostSetPin(int pin, bool down) { pins.at(pin) = down; }
 void hostSetPipeMode(bool enabled) { pipeOutputEnabled = enabled; }
 bool hostGetOutputPin(int pin) { return pin >= 0 && pin < 64 && outputPins[pin]; }
 
-void hostEmitCurrentOled()
+static void hostEmitCurrentOled()
 {
   if (!pipeOutputEnabled || !hasOledFrame)
   {

@@ -10,4 +10,3 @@ void hostShutdown();
 void hostSetPipeMode(bool enabled);
 bool hostGetOutputPin(int pin);
 void hostOnOledDisplay(const uint8_t* framebuffer, size_t size, uint8_t contrast);
-void hostEmitCurrentOled();
