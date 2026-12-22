@@ -7,6 +7,7 @@
 
 static constexpr unsigned long BOOT_GRACE_PERIOD_MS = 1000;
 static constexpr unsigned long COOLDOWN_MS = 300;
+static constexpr unsigned long WEB_STATE_PUBLISH_INTERVAL_MS = 50;
 
 void RoundLoop::tick(unsigned long now, HwButtons& buttons)
 {
@@ -48,7 +49,12 @@ void RoundLoop::tick(unsigned long now, HwButtons& buttons)
   if (!provisioning)
   {
     roundControllerTick(now);
-    webServerPublishState();
+    if (!hasPublishedWebState || now - lastWebStatePublishAt >= WEB_STATE_PUBLISH_INTERVAL_MS)
+    {
+      webServerPublishState();
+      lastWebStatePublishAt = now;
+      hasPublishedWebState = true;
+    }
     return;
   }
 

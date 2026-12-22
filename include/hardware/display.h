@@ -43,7 +43,7 @@ void displayUpdateConfirmation(const char *title, const char *line1, const char 
 void displayUpdateSensorMatrix(const bool hitTargets[5], int lastHitIndex);
 
 /// Update display showing system and device diagnostic information.
-void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceName, const char *ip, const char *mac, unsigned long uptimeSec);
+void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceId, const char *ip, const char *mac, unsigned long uptimeSec);
 
 /// Render animated bouncing screensaver in Standby mode to prevent OLED burn-in.
 void displayScreensaverTick(unsigned long currentMillis, const char *deviceName, bool isConnected);

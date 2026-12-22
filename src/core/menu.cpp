@@ -347,7 +347,7 @@ static void menuUpdateDisplay(const RoundSettings& settings, unsigned long uptim
 
   case MENU_STATE_INFO:
   {
-    displayUpdateDeviceInfo(STR_FIRMWARE_VER, networkGetDeviceName().c_str(), networkGetLocalIP().c_str(), WiFi.macAddress().c_str(), uptimeSec);
+    displayUpdateDeviceInfo(STR_FIRMWARE_VER, networkGetDeviceID().c_str(), networkGetLocalIP().c_str(), WiFi.macAddress().c_str(), uptimeSec);
     break;
   }
   }

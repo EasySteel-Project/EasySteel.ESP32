@@ -886,7 +886,7 @@ void displayUpdateSensorMatrix(const bool hitTargets[5], int lastHitIndex)
 #endif
 }
 
-void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceName, const char *ip, const char *mac, unsigned long uptimeSec)
+void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceId, const char *ip, const char *mac, unsigned long uptimeSec)
 {
 #if USE_DISPLAY
   if (!connected)
@@ -911,7 +911,13 @@ void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceName, cons
   unsigned long mins = uptimeSec / 60;
   unsigned long secs = uptimeSec % 60;
   oled.setCursor(0, 43);
-  snprintf(buf, sizeof(buf), STR_DEVICE_INFO_UPTIME_FORMAT, mins, secs, deviceName ? deviceName : STR_VALUE_UNAVAILABLE);
+  const char *idDisplay = (deviceId && deviceId[0] != '\0') ? deviceId : STR_VALUE_UNAVAILABLE;
+  size_t idLen = strlen(idDisplay);
+  if (idLen > 6)
+  {
+    idDisplay += idLen - 6;
+  }
+  snprintf(buf, sizeof(buf), STR_DEVICE_INFO_UPTIME_FORMAT, mins, secs, idDisplay);
   oled.print(buf);
 
   // Divider and Footer

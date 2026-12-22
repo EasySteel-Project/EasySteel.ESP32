@@ -43,7 +43,7 @@ void test_storage_device_fallback_name(void) {
 }
 
 void test_storage_device_save_and_load(void) {
-    storageSaveDevice("Target_01", "192.168.1.100", 53421);
+    TEST_ASSERT_TRUE(storageSaveDevice("Target_01", "192.168.1.100", 53421));
 
     String name, ip;
     uint16_t port = 0;
@@ -52,6 +52,20 @@ void test_storage_device_save_and_load(void) {
     TEST_ASSERT_EQUAL_STRING("Target_01", name.c_str());
     TEST_ASSERT_EQUAL_STRING("192.168.1.100", ip.c_str());
     TEST_ASSERT_EQUAL(53421, port);
+
+    TEST_ASSERT_TRUE(storageSaveDevice("Target_02", "", 53422));
+    storageLoadDevice(name, ip, port, "Fallback");
+    TEST_ASSERT_EQUAL_STRING("Target_02", name.c_str());
+    TEST_ASSERT_EQUAL_STRING("", ip.c_str());
+    TEST_ASSERT_EQUAL(53422, port);
+
+    Preferences::failOpen = true;
+    TEST_ASSERT_FALSE(storageSaveDevice("Target_03", "10.0.0.1", 53423));
+    Preferences::failOpen = false;
+
+    Preferences::failWrite = true;
+    TEST_ASSERT_FALSE(storageSaveDevice("Target_03", "10.0.0.1", 53423));
+    Preferences::failWrite = false;
 }
 
 void test_storage_target_count(void) {

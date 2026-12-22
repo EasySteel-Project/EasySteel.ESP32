@@ -1015,11 +1015,16 @@ int roundControllerGetPreparationDelay()
 
 bool roundControllerSetPreparationDelay(int seconds)
 {
+  const int previous = settings->preparationDelay;
   if ((currentState != STANDBY && currentState != MENU) || !settings->setPreparationDelay(seconds))
   {
     return false;
   }
-  storageSavePreparationDelay(seconds);
+  if (!storageSavePreparationDelay(seconds))
+  {
+    settings->setPreparationDelay(previous);
+    return false;
+  }
   if (currentState == STANDBY && !screensaver.isActive() && !networkIsProvisioning())
   {
     renderStandbyScreen();

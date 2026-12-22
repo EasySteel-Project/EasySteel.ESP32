@@ -10,7 +10,7 @@ bool storagePrepareWiFiForOta();
 
 // --- Device Settings ---
 void storageLoadDevice(String &name, String &serverIp, uint16_t &port, const String &fallbackName);
-void storageSaveDevice(const String &name, const String &serverIp, uint16_t port);
+bool storageSaveDevice(const String &name, const String &serverIp, uint16_t port);
 void storageClearDevice();
 
 // --- Round Settings ---

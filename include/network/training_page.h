@@ -283,10 +283,27 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         <option value="6">6 s</option>
         <option value="7">7 s</option>
         <option value="8">8 s</option>
+        <option value="9">9 s</option>
         <option value="10">10 s</option>
+        <option value="11">11 s</option>
         <option value="12">12 s</option>
+        <option value="13">13 s</option>
+        <option value="14">14 s</option>
         <option value="15">15 s</option>
+        <option value="16">16 s</option>
+        <option value="17">17 s</option>
+        <option value="18">18 s</option>
+        <option value="19">19 s</option>
         <option value="20">20 s</option>
+        <option value="21">21 s</option>
+        <option value="22">22 s</option>
+        <option value="23">23 s</option>
+        <option value="24">24 s</option>
+        <option value="25">25 s</option>
+        <option value="26">26 s</option>
+        <option value="27">27 s</option>
+        <option value="28">28 s</option>
+        <option value="29">29 s</option>
         <option value="30">30 s</option>
       </select>
     </div>
@@ -453,6 +470,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     let audioCtx = null;
     let wakeLock = null;
     let wakeLockEnabled = false;
+    let wakeLockManuallyDisabled = false;
     let wakeGeneration = 0;
     let wakeVideo = null;
     let lastState = 'STANDBY';
@@ -645,8 +663,10 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
     function toggleWakeLock() {
       if (wakeLockEnabled) {
+        wakeLockManuallyDisabled = true;
         disableWakeLock();
       } else {
+        wakeLockManuallyDisabled = false;
         enableWakeLock();
       }
     }
@@ -680,7 +700,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         btn.innerHTML = TEXT.beepOff;
         cancelScheduledStartBeep(true);
       }
-      if (!wakeLockEnabled) {
+      if (!wakeLockEnabled && !wakeLockManuallyDisabled) {
         enableWakeLock();
       }
     }
@@ -825,19 +845,13 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         localStorage.setItem('es_history', JSON.stringify(hist.slice(0, 100)));
         return true;
       } catch (e) {
+        const warning = document.getElementById('storage-warning');
+        if (warning) warning.hidden = false;
         return false;
       }
     }
 
-    function recordTrainingResult(result) {
-      if (!result || !result.id || !Number.isFinite(result.timeMs) || result.timeMs < 0) return true;
-      const existingHistory = loadHistory();
-      const existingIndex = existingHistory.findIndex(item => item.id === result.id);
-      const existing = existingIndex >= 0 ? existingHistory[existingIndex] : null;
-      if (existing && existing.finalTimeMs === result.timeMs &&
-          existing.penaltyCount === result.penaltyCount && existing.missCount === result.missCount) return true;
-      // Preserve explicit local deletion when the device still publishes the same run.
-      if (!existing && result.id === lastRecordedRoundId) return true;
+    function buildTrainingRun(result, existing) {
       const now = new Date();
       const timeStr = now.toLocaleString([], {
         year: 'numeric', month: '2-digit', day: '2-digit',
@@ -846,7 +860,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       const modeNames = [TEXT.modeCompetition, TEXT.modeAllTargets, TEXT.modeDrill];
       const stageAtStart = result.countdownId > 0 ? (stageByCountdown.get(result.countdownId) ?? '') : selectedStageId;
 
-      const run = {
+      return {
         id: result.id,
         timestamp: existing ? existing.timestamp : timeStr,
         stageId: existing ? existing.stageId : (result.mode === 2 ? '' : stageAtStart),
@@ -860,12 +874,33 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         hitMask: result.hitMask || [],
         hits: result.hits || []
       };
+    }
 
-      const hist = existingHistory;
-      if (existingIndex >= 0) hist[existingIndex] = run;
-      else hist.unshift(run);
+    function applyTrainingResult(result, hist, indexById) {
+      if (!result || !result.id || !Number.isFinite(result.timeMs) || result.timeMs < 0) return {changed: false, isNew: false};
+      const existingIndex = indexById.has(result.id) ? indexById.get(result.id) : -1;
+      const existing = existingIndex >= 0 ? hist[existingIndex] : null;
+      if (existing && existing.finalTimeMs === result.timeMs &&
+          existing.penaltyCount === result.penaltyCount && existing.missCount === result.missCount) return {changed: false, isNew: false};
+      // Preserve explicit local deletion when the device still publishes the same run.
+      if (!existing && result.id === lastRecordedRoundId) return {changed: false, isNew: false};
+
+      const run = buildTrainingRun(result, existing);
+      if (existingIndex >= 0) {
+        hist[existingIndex] = run;
+        return {changed: true, isNew: false};
+      }
+      hist.unshift(run);
+      return {changed: true, isNew: true};
+    }
+
+    function recordTrainingResult(result, existingHistory = null) {
+      const hist = existingHistory || loadHistory();
+      const indexById = new Map(hist.map((item, idx) => [item.id, idx]));
+      const outcome = applyTrainingResult(result, hist, indexById);
+      if (!outcome.changed) return true;
       if (!saveHistory(hist)) return false;
-      if (!existing) {
+      if (outcome.isNew) {
         lastRecordedRoundId = result.id;
         try {
           localStorage.setItem('es_last_result_id', result.id);
@@ -887,13 +922,31 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         return;
       }
 
-      const historyIds = new Set(loadHistory().map(item => item.id));
+      const hist = loadHistory();
+      const historyIds = new Set(hist.map(item => item.id));
       const lastRecordedIndex = data.trainingResults.findIndex(item => item.id === lastRecordedRoundId);
+      let changed = false;
+      let newestId = null;
       for (const [index, result] of data.trainingResults.entries()) {
         // Keep explicit deletions even when the timer still retains those runs.
         if (index <= lastRecordedIndex && !historyIds.has(result.id)) continue;
-        if (!recordTrainingResult(result)) break;
+        const indexById = new Map(hist.map((item, idx) => [item.id, idx]));
+        const outcome = applyTrainingResult(result, hist, indexById);
+        if (outcome.changed) {
+          changed = true;
+          historyIds.add(result.id);
+          if (outcome.isNew) newestId = result.id;
+        }
       }
+      if (!changed) return;
+      if (!saveHistory(hist)) return;
+      if (newestId) {
+        lastRecordedRoundId = newestId;
+        try {
+          localStorage.setItem('es_last_result_id', newestId);
+        } catch (e) {}
+      }
+      renderHistoryUI();
     }
 
     function setHistoryFilter(mode, btn) {
@@ -1030,7 +1083,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         cancelScheduledStartBeep(true);
       }
       if (audioEnabled) initAudio();
-      if (!wakeLockEnabled) enableWakeLock();
+      if (!wakeLockEnabled && !wakeLockManuallyDisabled) enableWakeLock();
       try {
         const result = await requestJson('/api/action', {
           method: 'POST',
@@ -1147,7 +1200,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
           const resetBtn = document.getElementById('btn-reset');
           const modeBtns = document.querySelectorAll('.mode-btn');
 
-          if (remoteToken && !data.isController) {
+          if (remoteToken && !data.isController && data.remoteState !== 'paired') {
             remoteToken = '';
             accessStorage(() => sessionStorage.removeItem('es_remote_token'));
           }

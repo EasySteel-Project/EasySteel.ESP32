@@ -413,14 +413,20 @@ static void handleSaveSettings(String& deviceName, String& serverIP, uint16_t& t
     return;
   }
 
+  if (!storageSaveDevice(name, srvIp, port))
+  {
+    sendJsonError(500, STR_OUTBOX_STORAGE_ERROR, true);
+    return;
+  }
+  if (hasDelayUpdate && !roundControllerSetPreparationDelay(delayVal))
+  {
+    sendJsonError(500, STR_OUTBOX_STORAGE_ERROR, true);
+    return;
+  }
+
   deviceName = name;
   serverIP = srvIp;
   tcpPort = port;
-  storageSaveDevice(name, srvIp, port);
-  if (hasDelayUpdate)
-  {
-    roundControllerSetPreparationDelay(delayVal);
-  }
 
   networkSendEvent("settings_changed", -1, 0);
 

@@ -98,13 +98,19 @@ void storageLoadDevice(String &name, String &serverIp, uint16_t &port, const Str
   }
 }
 
-void storageSaveDevice(const String &name, const String &serverIp, uint16_t port)
+bool storageSaveDevice(const String &name, const String &serverIp, uint16_t port)
 {
-  prefs.begin("device", false);
-  prefs.putString("name", name);
-  prefs.putString("serverIp", serverIp);
-  prefs.putUShort("port", port);
+  if (!prefs.begin("device", false))
+  {
+    return false;
+  }
+  const bool nameSaved = prefs.putString("name", name) == name.length();
+  const bool ipSaved = (serverIp.length() == 0)
+    ? (prefs.putString("serverIp", serverIp) == 0 && prefs.isKey("serverIp") && prefs.getString("serverIp", "missing") == "")
+    : (prefs.putString("serverIp", serverIp) == serverIp.length());
+  const bool portSaved = prefs.putUShort("port", port) == sizeof(port);
   prefs.end();
+  return nameSaved && ipSaved && portSaved;
 }
 
 void storageClearDevice()

@@ -13,4 +13,6 @@ private:
   bool provisioning = false;
   unsigned long cooldownStarted = 0;
   bool coolingDown = false;
+  unsigned long lastWebStatePublishAt = 0;
+  bool hasPublishedWebState = false;
 };
