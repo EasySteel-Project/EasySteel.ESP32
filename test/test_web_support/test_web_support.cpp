@@ -5,6 +5,11 @@
 #include "web_template.h"
 #include "web_request_queue.h"
 #include <memory>
+#include <cstring>
+#ifndef PROGMEM
+#define PROGMEM
+#endif
+#include "training_page.h"
 
 void setUp() {}
 void tearDown() {}
@@ -174,9 +179,21 @@ void test_settings_delay_validation_rejects_out_of_range_and_non_numeric_values(
   TEST_ASSERT_EQUAL_INT(10, delay);
 }
 
+void test_prep_delay_is_disabled_before_first_state_reply()
+{
+  const char *select = std::strstr(TRAINING_PAGE, "<select id=\"prep-delay-select\"");
+  TEST_ASSERT_NOT_NULL(select);
+  const char *end = std::strchr(select, '>');
+  const char *disabled = std::strstr(select, " disabled");
+  TEST_ASSERT_NOT_NULL(end);
+  TEST_ASSERT_NOT_NULL(disabled);
+  TEST_ASSERT_TRUE(disabled < end);
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_prep_delay_is_disabled_before_first_state_reply);
   RUN_TEST(test_settings_port_validation_rejects_wrap_and_non_numeric_values);
   RUN_TEST(test_settings_delay_validation_rejects_out_of_range_and_non_numeric_values);
   RUN_TEST(test_late_chunk_cannot_revive_upload_before_timeout_tick);

@@ -32,11 +32,12 @@ function harness() {
         }
         return elements.get(id);
       },
-      querySelectorAll: () => [],
+      querySelectorAll: selectors => selectors.split(',').map(s => s.trim())
+        .filter(s => s.startsWith('#')).map(s => sandbox.document.getElementById(s.slice(1))),
     },
     sessionStorage: { removeItem: key => session.delete(key) },
     requestJson: (url, options) => url === '/api/state'
-      ? new Promise(resolve => replies.push({ resolve, options }))
+      ? new Promise((resolve, reject) => replies.push({ resolve, reject, options }))
       : Promise.resolve({ success: true }),
     updateRemoteUI() {},
     updateEstimatedReturnLatency() { return 0; },
@@ -116,6 +117,44 @@ test('the dashboard displays only the applied penalty when time is capped', asyn
 });
 
 const standby = { state: 'STANDBY', mode: 0, targetCount: 5, timeMs: 0, isController: false };
+
+for (const transition of ['RUNNING', 'offline']) {
+  test('Prep Delay locks on ' + transition + ' until controlled Standby resumes', async () => {
+    const h = harness();
+    h.sandbox.remoteToken = 'paired';
+    const select = h.sandbox.document.getElementById('prep-delay-select');
+    const ready = { ...standby, isController: true, prepDelay: 3 };
+    h.sandbox.updateDashboard();
+    h.replies.shift().resolve(ready);
+    await flush();
+    assert.equal(select.disabled, false);
+    assert.equal(select.value, '3');
+
+    if (transition === 'RUNNING') {
+      select.matches = selector => selector === ':focus';
+      select.value = '5';
+      h.sandbox.updateDashboard();
+      h.replies.shift().resolve(ready);
+      await flush();
+      assert.equal(select.value, '5');
+      h.sandbox.updateDashboard();
+      h.replies.shift().resolve({ ...ready, state: 'RUNNING' });
+    } else {
+      h.sandbox.updateDashboard();
+      h.replies.shift().reject(new Error('offline'));
+    }
+    await flush();
+    assert.equal(select.disabled, true);
+    assert.equal(h.sandbox.connectionFailed, transition === 'offline');
+
+    select.matches = () => false;
+    h.sandbox.updateDashboard();
+    h.replies.shift().resolve(ready);
+    await flush();
+    assert.equal(select.disabled, false);
+    assert.equal(select.value, '3');
+  });
+}
 
 test('an outstanding unauthenticated poll preserves a newly paired session', async () => {
   const h = harness();

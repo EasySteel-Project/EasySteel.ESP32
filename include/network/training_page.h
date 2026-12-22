@@ -273,7 +273,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         <label for="prep-delay-select">%TRAINING_PREP_DELAY%</label>
         <div class="local-note">%TRAINING_PREP_DELAY_HINT%</div>
       </div>
-      <select id="prep-delay-select" onchange="setPrepDelay(this.value)">
+      <select id="prep-delay-select" disabled onchange="setPrepDelay(this.value)">
         <option value="0">%TRAINING_PREP_DELAY_OFF%</option>
         <option value="1">1 s</option>
         <option value="2">2 s</option>
@@ -1136,11 +1136,12 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
           stopBtn.disabled = !canControl || (data.state !== 'DELAY' && data.state !== 'RUNNING');
           resetBtn.disabled = !canControl || !(data.state === 'STANDBY' && data.mode === 2 ||
             data.state === 'DELAY' || data.state === 'RUNNING' || data.state === 'FINISHED');
-          modeBtns.forEach(b => b.disabled = !canControl || data.state !== 'STANDBY');
+          const canEditSettings = canControl && data.state === 'STANDBY';
+          modeBtns.forEach(b => b.disabled = !canEditSettings);
           const prepSelect = document.getElementById('prep-delay-select');
-          if (prepSelect && !prepSelect.matches(':focus')) {
+          prepSelect.disabled = !canEditSettings;
+          if (!canEditSettings || !prepSelect.matches(':focus')) {
             prepSelect.value = String(data.prepDelay !== undefined ? data.prepDelay : 0);
-            prepSelect.disabled = !canControl || data.state !== 'STANDBY';
           }
 
           startBtn.querySelector('.btn-sub').innerText = data.state === 'FINISHED' ? TEXT.nextRun : TEXT.countdownStart;
@@ -1259,7 +1260,8 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
           if (requestToken !== remoteToken) return;
           connectionFailed = true;
           showRequestError(TEXT.connectionInterrupted);
-          document.querySelectorAll('#btn-start, #btn-stop, #btn-reset, .mode-btn').forEach(button => button.disabled = true);
+          document.querySelectorAll('#btn-start, #btn-stop, #btn-reset, .mode-btn, #prep-delay-select')
+            .forEach(control => control.disabled = true);
           cancelScheduledStartBeep(true);
           pollInterval = 1000;
         })
