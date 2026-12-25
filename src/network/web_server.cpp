@@ -117,6 +117,10 @@ static void scheduleRestart()
 struct TemplateVar {
   const char* key;   // Without % delimiters (e.g. "DEVICE_NAME")
   String value;
+  bool escapeHtml;
+
+  TemplateVar(const char *k, const String &v, bool escape = false)
+    : key(k), value(v), escapeHtml(escape) {}
 };
 
 static void sendTemplate(const char *tpl, const TemplateVar *vars, size_t varCount)
@@ -125,7 +129,7 @@ static void sendTemplate(const char *tpl, const TemplateVar *vars, size_t varCou
   values.reserve(varCount);
   for (size_t index = 0; index < varCount; ++index)
   {
-    values.push_back({vars[index].key, vars[index].value.c_str()});
+    values.push_back({vars[index].key, vars[index].value.c_str(), vars[index].escapeHtml});
   }
   std::shared_ptr<WebTemplate> stream = std::make_shared<WebTemplate>(tpl, std::move(values));
   activeRequest->response.reset(new AsyncChunkedResponse("text/html",
@@ -272,7 +276,7 @@ static void handleWifiSetup(const String& deviceName)
     {"WEB_OR", STR_WEB_OR},
     {"WEB_WPS_HINT", STR_WEB_WPS_HINT},
     {"WEB_WPS_START", STR_WEB_WPS_START},
-    {"DEVICE_NAME", deviceName},
+    {"DEVICE_NAME", deviceName, true},
     {"WEB_NO_NETWORKS", STR_WEB_NO_NETWORKS},
     {"WEB_SELECT_NETWORK_PREFIX", STR_WEB_SELECT_NETWORK_PREFIX},
     {"WEB_SELECT_NETWORK_SUFFIX", STR_WEB_SELECT_NETWORK_SUFFIX},
@@ -331,20 +335,20 @@ static void handleSettings(const String& deviceName, const String& serverIP, uin
     {"WEB_SETTINGS_HEADING", STR_WEB_SETTINGS_HEADING},
     {"WEB_SETTINGS_SUBTITLE", STR_WEB_SETTINGS_SUBTITLE},
     {"WEB_DEVICE_NAME", STR_WEB_DEVICE_NAME},
-    {"DEVICE_NAME", deviceName},
+    {"DEVICE_NAME", deviceName, true},
     {"WEB_SERVER_IP", STR_SERVER_IP},
-    {"SERVER_IP", serverIP},
+    {"SERVER_IP", serverIP, true},
     {"WEB_SERVER_IP_PLACEHOLDER", STR_WEB_SERVER_IP_PLACEHOLDER},
     {"WEB_TCP_PORT", STR_PORT},
     {"WEB_PREP_DELAY", STR_WEB_PREP_DELAY},
-    {"PREP_DELAY", String(roundControllerGetPreparationDelay())},
+    {"PREP_DELAY", String(roundControllerGetPreparationDelay()), true},
     {"WEB_SAVE_SETTINGS", STR_WEB_SAVE_SETTINGS},
     {"WEB_SSID", STR_SSID},
-    {"WIFI_SSID", WiFi.SSID()},
+    {"WIFI_SSID", WiFi.SSID(), true},
     {"WEB_IP", STR_WEB_IP},
-    {"DEVICE_IP", WiFi.localIP().toString()},
+    {"DEVICE_IP", WiFi.localIP().toString(), true},
     {"WEB_PORT", STR_WEB_PORT},
-    {"TCP_PORT", String(tcpPort)},
+    {"TCP_PORT", String(tcpPort), true},
     {"WEB_FIRMWARE_UPDATE", STR_WEB_FIRMWARE_UPDATE},
     {"WEB_FLASH_FIRMWARE", STR_WEB_FLASH_FIRMWARE},
     {"WEB_RESET_WIFI_CONFIRM", STR_WEB_RESET_WIFI_CONFIRM},

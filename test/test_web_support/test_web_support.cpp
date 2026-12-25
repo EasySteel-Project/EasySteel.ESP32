@@ -50,6 +50,28 @@ void test_template_preserves_css_and_streams_owned_replacements()
   TEST_ASSERT_EQUAL_STRING("width:100%;long replacement::50%:%UNKNOWN%:%", actual.c_str());
 }
 
+void test_bug042_template_escapes_html_for_untrusted_values()
+{
+  std::vector<WebTemplateValue> values{
+    {"DEVICE_NAME", "Bay \"1\" <script>alert('x')&</script>", true},
+    {"WIFI_SSID", "Range<5>&'Guest'\"WiFi\"", true},
+    {"TRUSTED", "<b>OK &amp; &#9881;</b>"}
+  };
+  WebTemplate stream("<input value=\"%DEVICE_NAME%\"><div>%WIFI_SSID%</div>%TRUSTED%", values);
+  std::string actual;
+  unsigned char chunk[5];
+  size_t count;
+  while ((count = stream.read(chunk, sizeof(chunk))) != 0)
+  {
+    actual.append(reinterpret_cast<char *>(chunk), count);
+  }
+  TEST_ASSERT_EQUAL_STRING(
+    "<input value=\"Bay &quot;1&quot; &lt;script&gt;alert(&#39;x&#39;)&amp;&lt;/script&gt;\">"
+    "<div>Range&lt;5&gt;&amp;&#39;Guest&#39;&quot;WiFi&quot;</div>"
+    "<b>OK &amp; &#9881;</b>",
+    actual.c_str());
+}
+
 void test_queue_is_bounded_and_preserves_order_across_wrap()
 {
   WebRequestQueue<int, 2> queue;
@@ -214,6 +236,7 @@ int main()
   RUN_TEST(test_fragmented_json_is_complete_and_terminated);
   RUN_TEST(test_body_rejects_oversize_out_of_order_and_changed_length);
   RUN_TEST(test_template_preserves_css_and_streams_owned_replacements);
+  RUN_TEST(test_bug042_template_escapes_html_for_untrusted_values);
   RUN_TEST(test_queue_is_bounded_and_preserves_order_across_wrap);
   RUN_TEST(test_queue_releases_consumed_request_and_expiry_wraps);
   return UNITY_END();
