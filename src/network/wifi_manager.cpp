@@ -240,6 +240,16 @@ static void tickWps(WpsState state, uint32_t now)
   }
 }
 
+static bool stationReconnectAllowed()
+{
+  if (webServerMaintenanceActive())
+  {
+    return false;
+  }
+  const State state = roundControllerGetState();
+  return state == STANDBY || state == FINISHED || state == MENU;
+}
+
 static void tickStation(uint32_t now)
 {
   const int reason = staDisconnectReason.exchange(-1);
@@ -268,7 +278,7 @@ static void tickStation(uint32_t now)
   }
 
   stationOnline = false;
-  const bool allowed = roundControllerIsIdle() && !webServerMaintenanceActive();
+  const bool allowed = stationReconnectAllowed();
   if (bits & STA_CONNECTED_BIT)
   {
     if (!awaitingIp)

@@ -217,6 +217,47 @@ void test_ip_loss_restarts_only_when_idle_across_rollover()
   TEST_ASSERT_EQUAL(1, WiFi.forcedRestarts);
 }
 
+void test_reconnect_allowed_during_finished_and_menu_but_blocked_during_active_timing()
+{
+  bootOnline();
+  roundState = DELAY;
+  loseLink();
+  tick(10000);
+  TEST_ASSERT_EQUAL(0, WiFi.retries);
+  roundState = RUNNING;
+  tick(10000);
+  TEST_ASSERT_EQUAL(0, WiFi.retries);
+  roundState = FALSE_START;
+  tick(10000);
+  TEST_ASSERT_EQUAL(0, WiFi.retries);
+
+  roundState = FINISHED;
+  maintenance = true;
+  tick(10000);
+  TEST_ASSERT_EQUAL(0, WiFi.retries);
+  maintenance = false;
+  tick(1);
+  TEST_ASSERT_EQUAL(1, WiFi.retries);
+  WiFi.link = WL_CONNECTED;
+  tick(1);
+  TEST_ASSERT_TRUE(networkIsWiFiConnected());
+  TEST_ASSERT_FALSE(tcpBlocked);
+
+  WiFi.link = WL_IDLE_STATUS;
+  tick(0);
+  tick(19999);
+  TEST_ASSERT_EQUAL(0, WiFi.forcedRestarts);
+  tick(1);
+  TEST_ASSERT_EQUAL(1, WiFi.forcedRestarts);
+
+  WiFi.link = WL_CONNECTED;
+  tick(1);
+  roundState = MENU;
+  loseLink();
+  tick(5000);
+  TEST_ASSERT_EQUAL(2, WiFi.retries);
+}
+
 void test_repeated_outages_wait_for_standby_and_throttle_retries()
 {
   bootOnline();
@@ -360,6 +401,7 @@ int main()
   RUN_TEST(test_stale_connected_status_does_not_hide_disconnect);
   RUN_TEST(test_dhcp_survives_retry_interval_and_late_ip);
   RUN_TEST(test_ip_loss_restarts_only_when_idle_across_rollover);
+  RUN_TEST(test_reconnect_allowed_during_finished_and_menu_but_blocked_during_active_timing);
   RUN_TEST(test_repeated_outages_wait_for_standby_and_throttle_retries);
   RUN_TEST(test_stop_disables_retries_at_boot_and_on_managed_station);
   RUN_TEST(test_wps_without_ip_returns_to_setup_across_rollover);
