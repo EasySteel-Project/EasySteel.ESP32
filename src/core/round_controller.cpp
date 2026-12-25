@@ -80,7 +80,8 @@ static bool isMatchRound()
   {
     return false;
   }
-  return networkIsServerConnected() || (currentContextId[0] != '\0') || matchSessionActive;
+  return networkIsServerConnected() || (currentContextId[0] != '\0') || matchSessionActive ||
+         offlineBufferGetCount() > 0 || offlineBufferHasStorageError();
 }
 
 bool roundControllerIsMatchActive()

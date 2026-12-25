@@ -1279,6 +1279,62 @@ void test_prep_delay_shows_standby_badge_and_clicks_every_200ms()
   TEST_ASSERT_EQUAL(5, testBuzzerHighCount);
 }
 
+void test_bug040_offline_reboot_preserves_pending_outbox_visibility_and_blocks_start()
+{
+  // Full outbox after offline reboot: blocked standby, screensaver blocked, Start blocked
+  testServerConnected = false;
+  testOutboxCount = OFFLINE_BUFFER_CAPACITY;
+  testBufferCanAccept = false;
+  roundControllerInit(buttons, roundSettings);
+  roundControllerSetScreensaverTimeout(1);
+
+  TEST_ASSERT_TRUE(roundControllerIsMatchActive());
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxFull, testConfirmationTitle);
+  tick(g_mockMillis + 60000);
+  TEST_ASSERT_EQUAL(0, testScreensaverTickCount);
+  click(startButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+
+  // Storage error with empty outbox after offline reboot: blocked standby, screensaver blocked, Start blocked
+  testOutboxCount = 0;
+  testCommitAllowed = false;
+  testBufferCanAccept = false;
+  testConfirmationTitle[0] = '\0';
+  roundControllerInit(buttons, roundSettings);
+  roundControllerSetScreensaverTimeout(1);
+
+  TEST_ASSERT_TRUE(roundControllerIsMatchActive());
+  TEST_ASSERT_EQUAL_STRING(i18n().outboxStorageError, testConfirmationTitle);
+  tick(g_mockMillis + 60000);
+  TEST_ASSERT_EQUAL(0, testScreensaverTickCount);
+  click(startButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+
+  // Pending results with capacity after offline reboot: badge visible, screensaver blocked, confirmed run commits
+  testOutboxCount = 2;
+  testCommitAllowed = true;
+  testBufferCanAccept = true;
+  testStandbyOutboxStatus[0] = '\0';
+  roundControllerInit(buttons, roundSettings);
+  roundControllerSetScreensaverTimeout(1);
+
+  TEST_ASSERT_TRUE(roundControllerIsMatchActive());
+  char pending[24];
+  snprintf(pending, sizeof(pending), i18n().outboxPendingFormat, 2U,
+    static_cast<unsigned int>(OFFLINE_BUFFER_CAPACITY));
+  TEST_ASSERT_EQUAL_STRING(pending, testStandbyOutboxStatus);
+  tick(g_mockMillis + 60000);
+  TEST_ASSERT_EQUAL(0, testScreensaverTickCount);
+
+  unsigned long began = startRun();
+  hit(0, began + 1000);
+  tick(began + 1000);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  click(resetButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(1, testCommitCount);
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -1341,5 +1397,6 @@ int main()
   RUN_TEST(test_training_penalty_correction_preserves_id_and_updates_score);
   RUN_TEST(test_reaction_drill_preserves_phone_training_result_and_match_context);
   RUN_TEST(test_settings_survive_boot_and_menu_exit_without_edits);
+  RUN_TEST(test_bug040_offline_reboot_preserves_pending_outbox_visibility_and_blocks_start);
   return UNITY_END();
 }
