@@ -12,6 +12,10 @@ static constexpr unsigned long WEB_STATE_PUBLISH_INTERVAL_MS = 50;
 void RoundLoop::tick(unsigned long now, HwButtons& buttons)
 {
   buzzerTick(now);
+  if (!bootGraceComplete && now > BOOT_GRACE_PERIOD_MS)
+  {
+    bootGraceComplete = true;
+  }
 
   if (webServerMaintenanceActive())
   {
@@ -63,7 +67,7 @@ void RoundLoop::tick(unsigned long now, HwButtons& buttons)
   const bool stopPressed = buttons.stop.wasPressed();
   const bool resetPressed = buttons.reset.wasPressed();
   const bool anyPressed = startPressed || stopPressed || resetPressed;
-  if (anyPressed && now > BOOT_GRACE_PERIOD_MS)
+  if (anyPressed && bootGraceComplete)
   {
     networkStopProvisioningAndSetManual();
     provisioning = false;

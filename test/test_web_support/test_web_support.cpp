@@ -4,6 +4,7 @@
 #include "browser_update.h"
 #include "web_template.h"
 #include "web_request_queue.h"
+#include "restart_timer.h"
 #include <memory>
 #include <cstring>
 #ifndef PROGMEM
@@ -304,9 +305,25 @@ void test_bug045_settings_commit_persists_both_on_success()
   TEST_ASSERT_EQUAL_INT(15, appliedDelay);
 }
 
+void test_restart_timer_triggers_across_millis_rollover_sentinel()
+{
+  RestartTimer timer;
+  TEST_ASSERT_FALSE(timer.isPending());
+  TEST_ASSERT_FALSE(timer.isDue(0UL));
+
+  // Scheduling at 0xFFFFF830 with a 2000 ms delay wraps (now + 2000) to 0.
+  timer.schedule(0xFFFFF830UL, 2000UL);
+  TEST_ASSERT_TRUE(timer.isPending());
+  TEST_ASSERT_FALSE(timer.isDue(0xFFFFF830UL));
+  TEST_ASSERT_FALSE(timer.isDue(0xFFFFFFFFUL));
+  TEST_ASSERT_TRUE(timer.isDue(0UL));
+  TEST_ASSERT_TRUE(timer.isDue(50UL));
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_restart_timer_triggers_across_millis_rollover_sentinel);
   RUN_TEST(test_bug045_settings_commit_skips_device_save_when_delay_fails);
   RUN_TEST(test_bug045_settings_commit_rolls_back_delay_when_device_save_fails);
   RUN_TEST(test_bug045_settings_commit_skips_delay_write_when_unchanged);

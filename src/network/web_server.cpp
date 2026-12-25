@@ -1,6 +1,7 @@
 #include "network_defaults.h"
 #include "domain_limits.h"
 #include "web_server.h"
+#include "restart_timer.h"
 #include "web_pages.h"
 #include "training_page.h"
 #include "remote_control.h"
@@ -42,7 +43,7 @@ static String *configuredName = nullptr;
 static String *configuredServerIp = nullptr;
 static uint16_t *configuredPort = nullptr;
 static String apDeviceName;
-static unsigned long restartAt = 0;
+static RestartTimer restartTimer;
 static bool scanRequested = false;
 static bool scanRunning = false;
 static String scanResults = "[]";
@@ -111,7 +112,7 @@ void webServerPublishState()
 
 static void scheduleRestart()
 {
-  restartAt = millis() + 2000;
+  restartTimer.schedule(millis());
 }
 
 struct TemplateVar {
@@ -987,7 +988,7 @@ void webServerInitSTA(String &deviceName, String &serverIP, uint16_t &tcpPort, c
 
 bool webServerMaintenanceActive()
 {
-  return maintenanceActive.load() || restartAt != 0;
+  return maintenanceActive.load() || restartTimer.isPending();
 }
 
 static void scanTick()
@@ -1031,7 +1032,7 @@ static void updateTick()
   }
   if (state == BrowserUpdateState::Success)
   {
-    if (restartAt == 0) {
+    if (!restartTimer.isPending()) {
       watchdogEnable();
       maintenanceActive.store(false);
       scheduleRestart();
@@ -1064,7 +1065,7 @@ void webServerTick()
   if (token[0] != '\0' && millis() - touchedAt < 1000) { remoteControlAuthorize(token, millis()); }
   remoteControlTick(millis());
   updateTick();
-  if (restartAt != 0 && static_cast<int32_t>(millis() - restartAt) >= 0) { ESP.restart(); }
+  if (restartTimer.isDue(millis())) { ESP.restart(); }
   scanTick();
 
   std::shared_ptr<WebRequest> job;

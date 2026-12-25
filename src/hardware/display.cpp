@@ -1,5 +1,6 @@
 #include "hw_pins.h"
 #include "display.h"
+#include "display_format.h"
 #include "ui_strings.h"
 #include "buzzer.h"
 #include "leds.h"
@@ -133,6 +134,7 @@ void displayUpdate(const char *line1, const char *line2)
 #endif
 }
 
+#if USE_DISPLAY
 static void drawTargetMiniBoxes(int y, const bool hitMask[5], int targetCount)
 {
   if (targetCount < 1) targetCount = 1;
@@ -173,19 +175,6 @@ static void drawTargetMiniBoxes(int y, const bool hitMask[5], int targetCount)
     }
   }
   oled.setTextColor(SH110X_WHITE, SH110X_BLACK);
-}
-
-#if USE_DISPLAY
-static void formatPenaltySeconds(char (&buffer)[12], unsigned long penaltyTimeMs)
-{
-  const unsigned long seconds = penaltyTimeMs / 1000;
-  const unsigned long millis = penaltyTimeMs % 1000;
-  if (millis == 0)
-  {
-    snprintf(buffer, sizeof(buffer), "%lu", seconds);
-    return;
-  }
-  snprintf(buffer, sizeof(buffer), "%lu.%03lu", seconds, millis);
 }
 #endif
 
@@ -286,19 +275,8 @@ void displayUpdateStandby(
   {
     if (lastTimeMs > 0)
     {
-      unsigned long secs = lastTimeMs / 1000;
-      unsigned long ms = lastTimeMs % 1000;
-      char buf[24];
-      if (penaltyCount > 0)
-      {
-        char seconds[12];
-        formatPenaltySeconds(seconds, appliedPenaltyTimeMs);
-        snprintf(buf, sizeof(buf), STR_LAST_TIME_PENALTY_FORMAT, secs, ms, seconds);
-      }
-      else
-      {
-        snprintf(buf, sizeof(buf), STR_LAST_TIME_FORMAT, secs, ms);
-      }
+      char buf[32];
+      displayFormatStandbyLastTime(buf, sizeof(buf), lastTimeMs, penaltyCount, appliedPenaltyTimeMs);
       oled.print(buf);
     }
     else
@@ -448,7 +426,7 @@ void displayUpdateFinished(const char *timeStr, int penaltyCount, const bool hit
   {
     char penBuf[24];
     char seconds[12];
-    formatPenaltySeconds(seconds, appliedPenaltyTimeMs);
+    displayFormatPenaltySeconds(seconds, sizeof(seconds), appliedPenaltyTimeMs);
     snprintf(penBuf, sizeof(penBuf), STR_PENALTY_FORMAT, seconds);
     oled.setCursor(128 - (int)strlen(penBuf) * 6, 12);
     oled.print(penBuf);
@@ -908,17 +886,10 @@ void displayUpdateDeviceInfo(const char *fwVersion, const char *deviceId, const 
   snprintf(buf, sizeof(buf), STR_DEVICE_INFO_IP_FORMAT, (ip && strlen(ip) > 0) ? ip : STR_MANUAL_MODE);
   oled.print(buf);
 
-  unsigned long mins = uptimeSec / 60;
-  unsigned long secs = uptimeSec % 60;
   oled.setCursor(0, 43);
-  const char *idDisplay = (deviceId && deviceId[0] != '\0') ? deviceId : STR_VALUE_UNAVAILABLE;
-  size_t idLen = strlen(idDisplay);
-  if (idLen > 6)
-  {
-    idDisplay += idLen - 6;
-  }
-  snprintf(buf, sizeof(buf), STR_DEVICE_INFO_UPTIME_FORMAT, mins, secs, idDisplay);
-  oled.print(buf);
+  char uptimeBuf[32];
+  displayFormatUptimeLine(uptimeBuf, sizeof(uptimeBuf), uptimeSec, deviceId);
+  oled.print(uptimeBuf);
 
   // Divider and Footer
   oled.drawLine(0, 53, 127, 53, SH110X_WHITE);

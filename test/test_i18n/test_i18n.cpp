@@ -3,6 +3,7 @@
 #include <cstdio>
 #include "i18n.h"
 #include "i18n.cpp"
+#include "display_format.h"
 
 void setUp(void) {
     i18nSetLanguage(Language::DE);
@@ -199,9 +200,52 @@ void test_capped_penalty_and_finished_label_fit_on_one_line()
   }
 }
 
+void test_display_uptime_line_fits_oled_across_long_uptimes()
+{
+  const Language languages[] = { Language::DE, Language::EN };
+  const unsigned long uptimes[] = { 0UL, 3599UL, 6000UL, 359999UL, 360000UL, 4294967UL, 120UL * 86400UL };
+  for (const Language language : languages)
+  {
+    i18nSetLanguage(language);
+    for (const unsigned long uptime : uptimes)
+    {
+      char line[32];
+      displayFormatUptimeLine(line, sizeof(line), uptime, "EASYSTEEL-A1B2C3");
+      TEST_ASSERT_TRUE(strlen(line) <= DISPLAY_MAX_LINE_CHARS);
+      TEST_ASSERT_NOT_NULL(strstr(line, "ID: A1B2C3"));
+    }
+  }
+}
+
+void test_display_standby_last_time_fits_oled_with_fractional_capped_penalty()
+{
+  const Language languages[] = { Language::DE, Language::EN };
+  for (const Language language : languages)
+  {
+    i18nSetLanguage(language);
+    char line[32];
+
+    // Integer penalty keeps exact millisecond precision on the main time.
+    displayFormatStandbyLastTime(line, sizeof(line), 30000UL, 1, 10000UL);
+    TEST_ASSERT_TRUE(strlen(line) <= DISPLAY_MAX_LINE_CHARS);
+    TEST_ASSERT_NOT_NULL(strstr(line, "30.000s (+10s)"));
+
+    // Fractional capped penalty compacts cleanly to fit within 21 chars.
+    displayFormatStandbyLastTime(line, sizeof(line), 30000UL, 1, 1234UL);
+    TEST_ASSERT_TRUE(strlen(line) <= DISPLAY_MAX_LINE_CHARS);
+    TEST_ASSERT_NOT_NULL(strstr(line, "30.000s (+1.2s)"));
+
+    displayFormatStandbyLastTime(line, sizeof(line), 30000UL, 4, 12345UL);
+    TEST_ASSERT_TRUE(strlen(line) <= DISPLAY_MAX_LINE_CHARS);
+    TEST_ASSERT_NOT_NULL(strstr(line, "30.000s (+12s)"));
+  }
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
     RUN_TEST(test_capped_penalty_and_finished_label_fit_on_one_line);
+    RUN_TEST(test_display_uptime_line_fits_oled_across_long_uptimes);
+    RUN_TEST(test_display_standby_last_time_fits_oled_with_fractional_capped_penalty);
     RUN_TEST(test_i18n_default_language_is_de);
     RUN_TEST(test_i18n_switch_to_en);
     RUN_TEST(test_i18n_shooting_sports_terminology_preserved);

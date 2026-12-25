@@ -676,6 +676,30 @@ void test_unconfirmed_result_survives_inactivity_and_failed_commit()
   TEST_ASSERT_FALSE(roundResultIsPending());
 }
 
+void test_provisioning_exits_after_millis_rollover_below_boot_grace()
+{
+  RoundLoop loop;
+  g_mockMillis = 0xFFFFFF00UL;
+  loop.tick(g_mockMillis, buttons);
+
+  // Wrap millis() into [0..BOOT_GRACE_PERIOD_MS] after ~49.7 days of uptime.
+  g_mockMillis = 100UL;
+  testProvisioning = true;
+  loop.tick(g_mockMillis, buttons); // enters provisioning + starts 300 ms cooldown
+  TEST_ASSERT_TRUE(testProvisioning);
+
+  g_mockMillis = 450UL; // past 300 ms cooldown, still <= 1000 ms boot grace window
+  loop.tick(g_mockMillis, buttons);
+
+  g_mockPinState = LOW;
+  stopButton.update(g_mockMillis);
+  g_mockMillis += 40UL;
+  stopButton.update(g_mockMillis);
+  loop.tick(g_mockMillis, buttons);
+  TEST_ASSERT_FALSE(testProvisioning);
+  g_mockPinState = HIGH;
+}
+
 void test_provisioning_exit_discards_a_complete_start_press_during_cooldown()
 {
   RoundLoop loop;
@@ -1424,6 +1448,7 @@ int main()
   RUN_TEST(test_offline_drill_timeout_and_discard_never_submit);
   RUN_TEST(test_standalone_competition_after_boot_does_not_queue_results);
   RUN_TEST(test_unconfirmed_result_survives_inactivity_and_failed_commit);
+  RUN_TEST(test_provisioning_exits_after_millis_rollover_below_boot_grace);
   RUN_TEST(test_provisioning_exit_discards_a_complete_start_press_during_cooldown);
   RUN_TEST(test_provisioning_advances_the_buzzer_across_the_input_cooldown);
   RUN_TEST(test_manual_stop_excludes_hits_after_the_sampled_stop_time);

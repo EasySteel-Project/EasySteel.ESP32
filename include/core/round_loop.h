@@ -11,6 +11,7 @@ public:
 
 private:
   bool provisioning = false;
+  bool bootGraceComplete = false;
   unsigned long cooldownStarted = 0;
   bool coolingDown = false;
   unsigned long lastWebStatePublishAt = 0;
