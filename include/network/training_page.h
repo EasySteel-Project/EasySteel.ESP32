@@ -626,7 +626,11 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
       try {
         initWakeVideo();
         await wakeVideo.play();
-        if (generation === wakeGeneration) updateWakeUI(true);
+        if (generation !== wakeGeneration) {
+          try { wakeVideo.pause(); } catch (e) {}
+          return;
+        }
+        updateWakeUI(true);
       } catch (e) {
         if (generation === wakeGeneration) {
           wakeLockEnabled = false;
@@ -841,11 +845,12 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
     }
 
     function saveHistory(hist) {
+      const warning = document.getElementById('storage-warning');
       try {
         localStorage.setItem('es_history', JSON.stringify(hist.slice(0, 100)));
+        if (warning) warning.hidden = true;
         return true;
       } catch (e) {
-        const warning = document.getElementById('storage-warning');
         if (warning) warning.hidden = false;
         return false;
       }
@@ -1069,7 +1074,14 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
 
     function clearHistory() {
       if (confirm(TEXT.clearConfirm)) {
-        accessStorage(() => localStorage.removeItem('es_history'));
+        const cleared = accessStorage(() => {
+          localStorage.removeItem('es_history');
+          return true;
+        });
+        if (cleared) {
+          const warning = document.getElementById('storage-warning');
+          if (warning) warning.hidden = true;
+        }
         renderHistoryUI();
       }
     }
@@ -1118,6 +1130,10 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
         if (result.success && result.token) {
           remoteToken = result.token;
           stageByCountdown.clear();
+          cancelScheduledStartBeep(true);
+          observedCountdownId = 0;
+          abortedCountdownId = 0;
+          beepedCountdownId = 0;
           accessStorage(() => sessionStorage.setItem('es_remote_token', remoteToken));
           input.value = '';
           showRequestError('');
@@ -1200,7 +1216,7 @@ const char TRAINING_PAGE[] PROGMEM = R"rawliteral(
           const resetBtn = document.getElementById('btn-reset');
           const modeBtns = document.querySelectorAll('.mode-btn');
 
-          if (remoteToken && !data.isController && data.remoteState !== 'paired') {
+          if (remoteToken && !data.isController) {
             remoteToken = '';
             accessStorage(() => sessionStorage.removeItem('es_remote_token'));
           }
