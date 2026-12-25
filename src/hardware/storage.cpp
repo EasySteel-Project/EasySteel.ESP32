@@ -104,13 +104,33 @@ bool storageSaveDevice(const String &name, const String &serverIp, uint16_t port
   {
     return false;
   }
+  const bool hadName = prefs.isKey("name");
+  const String prevName = hadName ? prefs.getString("name", "") : String("");
+  const bool hadIp = prefs.isKey("serverIp");
+  const String prevIp = hadIp ? prefs.getString("serverIp", "") : String("");
+
   const bool nameSaved = prefs.putString("name", name) == name.length();
-  const bool ipSaved = (serverIp.length() == 0)
+  const bool ipSaved = nameSaved && ((serverIp.length() == 0)
     ? (prefs.putString("serverIp", serverIp) == 0 && prefs.isKey("serverIp") && prefs.getString("serverIp", "missing") == "")
-    : (prefs.putString("serverIp", serverIp) == serverIp.length());
-  const bool portSaved = prefs.putUShort("port", port) == sizeof(port);
+    : (prefs.putString("serverIp", serverIp) == serverIp.length()));
+  const bool portSaved = ipSaved && (prefs.putUShort("port", port) == sizeof(port));
+
+  if (!portSaved)
+  {
+    if (nameSaved)
+    {
+      if (hadName) { prefs.putString("name", prevName); } else { prefs.remove("name"); }
+    }
+    if (ipSaved)
+    {
+      if (hadIp) { prefs.putString("serverIp", prevIp); } else { prefs.remove("serverIp"); }
+    }
+    prefs.end();
+    return false;
+  }
+
   prefs.end();
-  return nameSaved && ipSaved && portSaved;
+  return true;
 }
 
 void storageClearDevice()

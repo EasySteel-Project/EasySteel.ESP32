@@ -417,12 +417,14 @@ static void handleSaveSettings(String& deviceName, String& serverIP, uint16_t& t
     return;
   }
 
-  if (!storageSaveDevice(name, srvIp, port))
-  {
-    sendJsonError(500, STR_OUTBOX_STORAGE_ERROR, true);
-    return;
-  }
-  if (hasDelayUpdate && !roundControllerSetPreparationDelay(delayVal))
+  const int previousDelay = roundControllerGetPreparationDelay();
+  const bool saved = webSettingsCommit(
+    hasDelayUpdate,
+    previousDelay,
+    delayVal,
+    [&]() { return storageSaveDevice(name, srvIp, port); },
+    [](int seconds) { return roundControllerSetPreparationDelay(seconds); });
+  if (!saved)
   {
     sendJsonError(500, STR_OUTBOX_STORAGE_ERROR, true);
     return;

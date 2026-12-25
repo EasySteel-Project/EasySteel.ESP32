@@ -13,9 +13,19 @@ private:
         return store;
     }
 
+    static bool shouldFailWrite() {
+        if (failWrite) { return true; }
+        if (failOnWriteCall > 0) {
+            --failOnWriteCall;
+            if (failOnWriteCall == 0) { return true; }
+        }
+        return false;
+    }
+
 public:
     static bool failOpen;
     static bool failWrite;
+    static int failOnWriteCall;
     bool isKey(const char* key) { return getStore()[currentNs].count(key) != 0; }
     bool remove(const char* key) { return !failWrite && getStore()[currentNs].erase(key) != 0; }
     bool begin(const char* name, bool readOnly = false) {
@@ -37,7 +47,7 @@ public:
     }
 
     size_t putString(const char* key, const String& value) {
-        if (failWrite) { return 0; }
+        if (shouldFailWrite()) { return 0; }
         getStore()[currentNs][key] = value.c_str();
         return value.length();
     }
@@ -51,6 +61,7 @@ public:
     }
 
     size_t putUShort(const char* key, uint16_t value) {
+        if (shouldFailWrite()) { return 0; }
         getStore()[currentNs][key] = std::to_string(value);
         return sizeof(value);
     }
@@ -64,7 +75,7 @@ public:
     }
 
     size_t putInt(const char* key, int value) {
-        if (failWrite) { return 0; }
+        if (shouldFailWrite()) { return 0; }
         getStore()[currentNs][key] = std::to_string(value);
         return sizeof(value);
     }
@@ -90,6 +101,7 @@ public:
         getStore().clear();
         failOpen = false;
         failWrite = false;
+        failOnWriteCall = 0;
     }
 };
 

@@ -248,8 +248,31 @@ void test_wifi_atomic_replacement_and_ota_compatibility()
     legacy.end();
 }
 
+void test_bug045_storage_save_device_rolls_back_partial_write_failure(void) {
+    TEST_ASSERT_TRUE(storageSaveDevice("Target_Old", "192.168.1.10", 53421));
+
+    // Fail on the 2nd write (serverIp) after name succeeded.
+    Preferences::failOnWriteCall = 2;
+    TEST_ASSERT_FALSE(storageSaveDevice("Target_New", "10.0.0.5", 53422));
+    String name, ip;
+    uint16_t port = 0;
+    storageLoadDevice(name, ip, port, "Fallback");
+    TEST_ASSERT_EQUAL_STRING("Target_Old", name.c_str());
+    TEST_ASSERT_EQUAL_STRING("192.168.1.10", ip.c_str());
+    TEST_ASSERT_EQUAL_UINT16(53421, port);
+
+    // Fail on the 3rd write (port) after name and serverIp succeeded.
+    Preferences::failOnWriteCall = 3;
+    TEST_ASSERT_FALSE(storageSaveDevice("Target_New", "10.0.0.5", 53422));
+    storageLoadDevice(name, ip, port, "Fallback");
+    TEST_ASSERT_EQUAL_STRING("Target_Old", name.c_str());
+    TEST_ASSERT_EQUAL_STRING("192.168.1.10", ip.c_str());
+    TEST_ASSERT_EQUAL_UINT16(53421, port);
+}
+
 int main(int argc, char **argv) {
     UNITY_BEGIN();
+    RUN_TEST(test_bug045_storage_save_device_rolls_back_partial_write_failure);
     RUN_TEST(test_wifi_atomic_replacement_and_ota_compatibility);
     RUN_TEST(test_invalid_atomic_wifi_record_never_restores_stale_legacy_keys);
     RUN_TEST(test_device_secret_is_persisted_and_survives_configuration_reset);

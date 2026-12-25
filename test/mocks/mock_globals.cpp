@@ -10,3 +10,4 @@ unsigned int g_mockDetachInterruptCalls = 0;
 #include "Preferences.h"
 bool Preferences::failOpen = false;
 bool Preferences::failWrite = false;
+int Preferences::failOnWriteCall = 0;

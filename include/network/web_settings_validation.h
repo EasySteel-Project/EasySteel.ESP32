@@ -71,3 +71,29 @@ inline bool webSettingsParsePreparationDelay(const char *text, int &delayOut)
   delayOut = static_cast<int>(parsed);
   return true;
 }
+
+template <typename SaveDeviceFn, typename SetDelayFn>
+inline bool webSettingsCommit(
+  bool hasDelayUpdate,
+  int previousDelay,
+  int nextDelay,
+  SaveDeviceFn saveDevice,
+  SetDelayFn setDelay)
+{
+  const bool delayChanged = hasDelayUpdate && (nextDelay != previousDelay);
+  if (delayChanged && !setDelay(nextDelay))
+  {
+    return false;
+  }
+
+  if (!saveDevice())
+  {
+    if (delayChanged)
+    {
+      setDelay(previousDelay);
+    }
+    return false;
+  }
+
+  return true;
+}

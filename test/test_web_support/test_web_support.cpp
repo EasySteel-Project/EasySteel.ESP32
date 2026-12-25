@@ -223,9 +223,94 @@ void test_keep_awake_starts_unpressed()
   TEST_ASSERT_TRUE(off < end);
 }
 
+void test_bug045_settings_commit_skips_device_save_when_delay_fails()
+{
+  bool deviceSaveCalled = false;
+  int appliedDelay = 5;
+  const bool ok = webSettingsCommit(
+    true,
+    appliedDelay,
+    12,
+    [&]() {
+      deviceSaveCalled = true;
+      return true;
+    },
+    [&](int) {
+      return false;
+    });
+  TEST_ASSERT_FALSE(ok);
+  TEST_ASSERT_FALSE(deviceSaveCalled);
+  TEST_ASSERT_EQUAL_INT(5, appliedDelay);
+}
+
+void test_bug045_settings_commit_rolls_back_delay_when_device_save_fails()
+{
+  int appliedDelay = 5;
+  int setDelayCalls = 0;
+  const bool ok = webSettingsCommit(
+    true,
+    appliedDelay,
+    12,
+    []() { return false; },
+    [&](int seconds) {
+      ++setDelayCalls;
+      appliedDelay = seconds;
+      return true;
+    });
+  TEST_ASSERT_FALSE(ok);
+  TEST_ASSERT_EQUAL_INT(2, setDelayCalls);
+  TEST_ASSERT_EQUAL_INT(5, appliedDelay);
+}
+
+void test_bug045_settings_commit_skips_delay_write_when_unchanged()
+{
+  bool deviceSaveCalled = false;
+  bool setDelayCalled = false;
+  const bool ok = webSettingsCommit(
+    true,
+    5,
+    5,
+    [&]() {
+      deviceSaveCalled = true;
+      return true;
+    },
+    [&](int) {
+      setDelayCalled = true;
+      return false;
+    });
+  TEST_ASSERT_TRUE(ok);
+  TEST_ASSERT_TRUE(deviceSaveCalled);
+  TEST_ASSERT_FALSE(setDelayCalled);
+}
+
+void test_bug045_settings_commit_persists_both_on_success()
+{
+  bool deviceSaveCalled = false;
+  int appliedDelay = 5;
+  const bool ok = webSettingsCommit(
+    true,
+    appliedDelay,
+    15,
+    [&]() {
+      deviceSaveCalled = true;
+      return true;
+    },
+    [&](int seconds) {
+      appliedDelay = seconds;
+      return true;
+    });
+  TEST_ASSERT_TRUE(ok);
+  TEST_ASSERT_TRUE(deviceSaveCalled);
+  TEST_ASSERT_EQUAL_INT(15, appliedDelay);
+}
+
 int main()
 {
   UNITY_BEGIN();
+  RUN_TEST(test_bug045_settings_commit_skips_device_save_when_delay_fails);
+  RUN_TEST(test_bug045_settings_commit_rolls_back_delay_when_device_save_fails);
+  RUN_TEST(test_bug045_settings_commit_skips_delay_write_when_unchanged);
+  RUN_TEST(test_bug045_settings_commit_persists_both_on_success);
   RUN_TEST(test_keep_awake_starts_unpressed);
   RUN_TEST(test_prep_delay_is_disabled_before_first_state_reply);
   RUN_TEST(test_settings_port_validation_rejects_wrap_and_non_numeric_values);
