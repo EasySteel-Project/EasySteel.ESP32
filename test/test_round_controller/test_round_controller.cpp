@@ -1335,6 +1335,41 @@ void test_bug040_offline_reboot_preserves_pending_outbox_visibility_and_blocks_s
   TEST_ASSERT_EQUAL(1, testCommitCount);
 }
 
+void test_bug044_mid_round_reconnect_does_not_submit_offline_practice_run()
+{
+  testServerConnected = false;
+  roundControllerInit(buttons, roundSettings);
+  TEST_ASSERT_FALSE(roundControllerIsMatchActive());
+
+  // Reconnect while RUNNING must not promote the offline practice run.
+  unsigned long began = startRun();
+  testServerConnected = true;
+  hit(0, began + 1000);
+  tick(began + 1000);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_FALSE(roundControllerIsMatchActive());
+  TEST_ASSERT_EQUAL(-1, roundControllerGetPendingOfficialRawTimeMs());
+  TEST_ASSERT_EQUAL_STRING("", roundControllerGetPendingOfficialRunId());
+
+  click(resetButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(0, testCommitCount);
+
+  // Back in STANDBY with server connected, the next round is an official match round.
+  TEST_ASSERT_TRUE(roundControllerIsMatchActive());
+  tick(g_mockMillis + 400);
+  unsigned long officialBegan = startRun();
+  testServerConnected = false;
+  hit(0, officialBegan + 1000);
+  tick(officialBegan + 1000);
+  TEST_ASSERT_EQUAL(FINISHED, roundControllerGetState());
+  TEST_ASSERT_TRUE(roundControllerIsMatchActive());
+  TEST_ASSERT_EQUAL(1000, roundControllerGetPendingOfficialRawTimeMs());
+  click(resetButton);
+  TEST_ASSERT_EQUAL(STANDBY, roundControllerGetState());
+  TEST_ASSERT_EQUAL(1, testCommitCount);
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -1398,5 +1433,6 @@ int main()
   RUN_TEST(test_reaction_drill_preserves_phone_training_result_and_match_context);
   RUN_TEST(test_settings_survive_boot_and_menu_exit_without_edits);
   RUN_TEST(test_bug040_offline_reboot_preserves_pending_outbox_visibility_and_blocks_start);
+  RUN_TEST(test_bug044_mid_round_reconnect_does_not_submit_offline_practice_run);
   return UNITY_END();
 }

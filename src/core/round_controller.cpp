@@ -54,6 +54,7 @@ static unsigned long lastRoundTimeMs = 0;                   // Last completed ro
 static unsigned long lastRoundPenaltyTimeMs = 0;
 static int lastRoundPenaltyCount = 0;                       // Last completed round penalty count
 static bool currentRoundIsSoloTraining = false;             // Captured when a round starts with a paired phone and no PC
+static bool currentRoundIsMatch = false;                    // Latched when a round starts so mid-round reconnects cannot promote local runs
 static bool confirmationFailed = false;
 static char officialRunId[TCP_RUN_ID_BYTES] = {};
 static char currentStageName[32] = "";                      // Current stage name
@@ -74,7 +75,7 @@ static void sendRoundEvent(const char *event, int target, unsigned long timeMs)
   }
 }
 
-static bool isMatchRound()
+static bool isMatchSessionActive()
 {
   if (roundModeUsesLocalResult(settings->mode, currentRoundIsSoloTraining))
   {
@@ -82,6 +83,15 @@ static bool isMatchRound()
   }
   return networkIsServerConnected() || (currentContextId[0] != '\0') || matchSessionActive ||
          offlineBufferGetCount() > 0 || offlineBufferHasStorageError();
+}
+
+static bool isMatchRound()
+{
+  if (currentState != STANDBY && currentState != MENU)
+  {
+    return currentRoundIsMatch;
+  }
+  return isMatchSessionActive();
 }
 
 bool roundControllerIsMatchActive()
@@ -141,6 +151,8 @@ static void resetToStandby(bool keepDrill = false)
   displayCycleIndex = 0;
   gestures = RoundGestures{};
   currentRoundIsSoloTraining = false;
+  currentRoundIsMatch = false;
+  officialRunId[0] = '\0';
   confirmationFailed = false;
   randomDelayStartTime = 0;
   preparing = false;
@@ -215,7 +227,7 @@ static void finishRound(unsigned long totalTimeMs, const char *reason, unsigned 
   automaticMissCount = missedTargets;
   updateResultScore();
   roundResultPrepare(baseEndTime, endTime, automaticMissCount, penaltyCount);
-  if (!roundModeUsesLocalResult(settings->mode, currentRoundIsSoloTraining))
+  if (currentRoundIsMatch)
   {
     resultOutboxGenerateRunId(officialRunId, sizeof(officialRunId));
   }
@@ -397,8 +409,11 @@ static void handleStandbyInput(unsigned long currentMillis, bool startPressed)
     currentRoundIsSoloTraining = roundModeStartsPhoneTraining(
       settings->mode, remoteControlGetState() == RemoteControlState::Paired,
       remoteControlIsPcConnected());
-    if (isMatchRound() && !offlineBufferCanAccept())
+    currentRoundIsMatch = isMatchSessionActive();
+    if (currentRoundIsMatch && !offlineBufferCanAccept())
     {
+      currentRoundIsSoloTraining = false;
+      currentRoundIsMatch = false;
       renderStandbyScreen();
       return;
     }
