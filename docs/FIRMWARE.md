@@ -160,7 +160,7 @@ The main loop drains events chronologically and handles LEDs, buzzer patterns, d
 
 ### Operational Modes
 
-- **STA** uses saved credentials. If the router is unavailable for 10 seconds at boot, the timer enters Standby and keeps Wi-Fi enabled. The firmware schedules retries in Standby outside maintenance. Once the device has an IPv4 address, it starts the web portal and TCP client. An existing association gets 20 seconds to obtain an address before a forced reconnect.
+- **STA** uses saved credentials. If the router is unavailable for 10 seconds at boot, the timer enters Standby and keeps Wi-Fi enabled. Outside maintenance, the firmware can retry in Standby, in the menu and during Finished review. If an association has no IPv4 address after 20 seconds, the firmware waits for one of those same states outside maintenance before restarting the association. Once the device has an IPv4 address, it starts the web portal and TCP client.
 - **AP+STA provisioning** starts the `EasySteel_XXXX` setup portal when no credentials are stored or the user selects Wi-Fi setup. WPS allows up to 120 seconds for pairing and another 20 seconds for an IP address. Failure returns to the portal and preserves the previous credentials.
 - **Manual offline mode** disables Wi-Fi and scheduled retries until the next manual connection or reboot. Press Stop during a connection attempt or exit setup to enter this mode. Exiting setup also cancels pending and active WPS requests.
 
@@ -235,7 +235,7 @@ Holding the Reset button for 2.0 seconds during boot clears Wi-Fi credentials on
 | `GLOBAL_CROSSTALK_LIMIT_MS` | 25 ms | `domain_limits.h` |
 | `MENU_HOLD_MS` | 1,500 ms | `domain_limits.h` |
 | `WIFI_CONNECT_TIMEOUT_MS` | 10,000 ms | `network_defaults.h` |
-| Wi-Fi retry interval | 5,000 ms minimum, only in Standby outside maintenance | `wifi_manager.cpp`, `wifi_reconnect_policy.h` |
+| Wi-Fi retry interval | 5,000 ms minimum in Standby, Menu or Finished outside maintenance | `wifi_manager.cpp`, `wifi_reconnect_policy.h` |
 | `IP_TIMEOUT_MS` | 20,000 ms | `wifi_manager.cpp` |
 | `WPS_PAIRING_TIMEOUT_MS` | 120,000 ms | `wifi_manager.cpp` |
 | Heartbeat Interval | 10,000 ms | [`tcp_client.cpp`](../src/network/tcp_client.cpp) |
