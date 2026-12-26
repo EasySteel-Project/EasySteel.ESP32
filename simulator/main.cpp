@@ -105,6 +105,7 @@ void publishSnapshot()
   document["misses"] = roundControllerGetAutomaticMissCount();
   document["penalties"] = roundControllerGetPenaltyCount();
   document["pending"] = roundResultIsPending();
+  if (roundResultIsPending()) { document["pendingRunId"] = roundControllerGetPendingOfficialRunId(); }
   document["outbox"] = offlineBufferGetCount();
   document["storageError"] = offlineBufferHasStorageError();
   document["inputBusy"] = inputBusy();
