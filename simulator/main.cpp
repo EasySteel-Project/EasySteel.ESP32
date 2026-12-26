@@ -301,12 +301,16 @@ int run(int argc, char** argv)
     networkTick(millis());
     remoteControlSetPcConnected(networkIsServerConnected());
     const unsigned long now = millis();
-    if (held.pin >= 0 && static_cast<int32_t>(now - held.releasedAt) >= 0)
+    startButton.update(now); stopButton.update(now); resetButton.update(now);
+    // A delayed Windows time slice can span an entire short press. Wait for
+    // firmware debounce to observe it before releasing the simulated pin.
+    if (held.pin >= 0 && static_cast<int32_t>(now - held.releasedAt) >= 0 &&
+        (held.pin == BTN_START_PIN ? startButton : held.pin == BTN_STOP_PIN ? stopButton : resetButton).isDown())
     {
       hostSetPin(held.pin, false);
       held.pin = -1;
+      inputAvailableAt = now + 350;
     }
-    startButton.update(now); stopButton.update(now); resetButton.update(now);
     buzzerTick(now);
     roundControllerTick(now);
     remoteControlTick(now);
