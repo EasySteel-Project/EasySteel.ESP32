@@ -451,6 +451,11 @@ int run(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
+  if (argc == 2 && std::string(argv[1]) == "--capabilities")
+  {
+    std::cout << "EasySteelSimulator/1 pipe outbox pendingRunId" << std::endl;
+    return 0;
+  }
   int result = 0;
   try { result = run(argc, argv); }
   catch (const std::exception& error) { std::cerr << "[SIM ERROR] " << error.what() << std::endl; result = 1; }
