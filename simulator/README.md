@@ -9,6 +9,13 @@ repositories are not required.
 
 ## Start
 
+For packaging, run `program.exe --capabilities` without other options.
+It prints `EasySteelSimulator/1 pipe outbox pendingRunId` and exits before
+network or storage initialization. The Windows build links its compiler
+runtime statically. Give each pipe worker a unique ID and outbox path.
+Capture the optional pendingRunId in @state before confirming or discarding.
+This identifies a pending official run locally and does not change Protocol v1.
+
 From the firmware repository root, run:
 
 ```powershell
